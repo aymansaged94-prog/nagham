@@ -77,21 +77,23 @@ def screen_has(text):
 
 
 def tap_switch():
-    """Compose renders the switch as its own node; tap its centre."""
+    """Compose does not expose the switch as its own node, so try the node first
+    and fall back to its known position on the settings screen."""
     root = dump_root()
-    if root is None:
-        return False
-    for node in root.iter("node"):
-        if "Switch" in (node.get("class") or "") and node.get("bounds"):
-            x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
-            tap_xy((x1 + x2) // 2, (y1 + y2) // 2)
-            return True
-    return False
+    if root is not None:
+        for node in root.iter("node"):
+            if "Switch" in (node.get("class") or "") and node.get("bounds"):
+                x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
+                tap_xy((x1 + x2) // 2, (y1 + y2) // 2)
+                return True
+    tap_xy(*DUPLICATES_SWITCH)
+    return True
 
 
 # Bottom bar positions on the Pixel 6 profile used by the emulator.
 SETTINGS_TAB = (945, 2300)
 LIBRARY_TAB = (135, 2300)
+DUPLICATES_SWITCH = (930, 902)
 
 
 def duplicates_log():

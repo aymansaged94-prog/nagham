@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saged.nagham.BuildConfig
 import com.saged.nagham.ui.components.ScreenHeader
 import com.saged.nagham.ui.theme.Accent
 import com.saged.nagham.ui.theme.Surface1
@@ -139,8 +140,9 @@ fun SettingsScreen(
         )
         listOf(
             "Lyrics",
-            "Folders and genre browsing",
-            "Sleep timer and equaliser",
+            "Genre browsing",
+            "Equaliser",
+            "A queue screen",
             "Widgets and Android Auto",
         ).forEach { item ->
             Text(
@@ -153,7 +155,7 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(28.dp))
         Text(
-            text = "Nagham 0.1.0 · first working build",
+            text = "Nagham ${BuildConfig.VERSION_NAME}",
             color = TextSecondary,
             fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 20.dp),

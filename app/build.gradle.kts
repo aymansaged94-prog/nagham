@@ -14,8 +14,8 @@ android {
         applicationId = "com.saged.nagham"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.4.1"
+        versionCode = 6
+        versionName = "0.4.2"
 
         // The app has no native code of its own. The few libraries that ship .so
         // files bring every ABI, so this stays a single universal APK.
@@ -64,6 +64,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
