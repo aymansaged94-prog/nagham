@@ -85,10 +85,10 @@ kotlin {
 }
 
 dependencies {
-    // Versions are pinned rather than taken from a BOM: the newest Compose and
-    // Navigation releases already require compiling against Android 17, and this
+    // Versions are pinned rather than taken from a BOM: the newest Compose, Navigation
+    // and Lifecycle releases already require compiling against Android 17, and this
     // app targets Android 16.
-    val composeUi = "1.12.1"
+    val composeUi = "1.11.0"
     implementation("androidx.compose.ui:ui:$composeUi")
     implementation("androidx.compose.ui:ui-graphics:$composeUi")
     implementation("androidx.compose.ui:ui-tooling-preview:$composeUi")
