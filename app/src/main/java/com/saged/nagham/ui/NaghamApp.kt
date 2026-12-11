@@ -22,10 +22,14 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +74,14 @@ fun NaghamApp(viewModel: MainViewModel) {
     val currentRoute = backStackEntry?.destination?.route
 
     val songs by viewModel.songs.collectAsStateWithLifecycle()
+    val sortedSongs by viewModel.sortedSongs.collectAsStateWithLifecycle()
+    val albums by viewModel.albums.collectAsStateWithLifecycle()
+    val artists by viewModel.artists.collectAsStateWithLifecycle()
+    val folderTree by viewModel.folderTree.collectAsStateWithLifecycle()
+    val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
+    val query by viewModel.query.collectAsStateWithLifecycle()
+    val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
+    val sleepRemainingMs by viewModel.sleepRemainingMs.collectAsStateWithLifecycle()
     val favourites by viewModel.favourites.collectAsStateWithLifecycle()
     val playlist by viewModel.playlist.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
@@ -86,6 +98,11 @@ fun NaghamApp(viewModel: MainViewModel) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { message -> snackbarHostState.showSnackbar(message) }
+    }
+
     val openPlayer: () -> Unit = { navController.navigate(Routes.PLAYER) }
     val selectTab: (String) -> Unit = { route ->
         navController.navigate(route) {
@@ -97,6 +114,7 @@ fun NaghamApp(viewModel: MainViewModel) {
 
     Scaffold(
         containerColor = Ink,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = WindowInsets.safeDrawing.only(
             WindowInsetsSides.Horizontal + WindowInsetsSides.Top,
         ),
@@ -121,7 +139,11 @@ fun NaghamApp(viewModel: MainViewModel) {
         ) {
             composable(Routes.LIBRARY) {
                 LibraryScreen(
-                    songs = songs,
+                    songs = sortedSongs,
+                    albums = albums,
+                    artists = artists,
+                    folderTree = folderTree,
+                    sortOrder = sortOrder,
                     favourites = favourites,
                     currentSongId = playerState.song?.id,
                     isLoading = isLoading,
@@ -130,12 +152,15 @@ fun NaghamApp(viewModel: MainViewModel) {
                         openPlayer()
                     },
                     onFavourite = { viewModel.toggleFavourite(it) },
-                    onRescan = { viewModel.refresh() },
+                    onSortOrder = { viewModel.setSortOrder(it) },
+                    onRescan = { viewModel.refresh(force = true) },
                 )
             }
             composable(Routes.SEARCH) {
                 SearchScreen(
-                    songs = songs,
+                    results = searchResults,
+                    query = query,
+                    onQuery = { viewModel.setQuery(it) },
                     favourites = favourites,
                     currentSongId = playerState.song?.id,
                     onPlay = { song, list ->
@@ -182,6 +207,9 @@ fun NaghamApp(viewModel: MainViewModel) {
                     onCycleRepeat = { viewModel.cycleRepeat() },
                     onToggleFavourite = { playerState.song?.let { viewModel.toggleFavourite(it.id) } },
                     onAddToPlaylist = { playerState.song?.let { viewModel.addToPlaylist(it.id) } },
+                    sleepRemainingMs = sleepRemainingMs,
+                    onStartSleepTimer = { viewModel.startSleepTimer(it) },
+                    onCancelSleepTimer = { viewModel.cancelSleepTimer() },
                 )
             }
         }

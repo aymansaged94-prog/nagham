@@ -18,9 +18,29 @@ data class Song(
     val albumId: Long,
     val durationMs: Long,
     val year: Int,
+    /** Folder the file lives in, relative to the root of storage, like "Music/Rock". */
+    val folder: String,
+    /** When the file was added, in seconds since 1970. Used by the "recent" sort. */
+    val dateAddedSeconds: Long,
 ) {
     val artistOrUnknown: String get() = artist.ifBlank { "Unknown artist" }
     val albumOrUnknown: String get() = album.ifBlank { "Unknown album" }
+
+    /** The last part of the folder path, for display. */
+    val folderName: String get() = folder.substringAfterLast('/').ifBlank { folder }
+}
+
+/** How the song list is ordered. */
+enum class SortOrder {
+    NAME,
+    RECENT,
+    DURATION,
+    ;
+
+    companion object {
+        fun fromName(value: String?): SortOrder =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: NAME
+    }
 }
 
 /** The artwork the system caches for an album, keyed by its album id. */

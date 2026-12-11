@@ -4,24 +4,36 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.saged.nagham.NaghamApplication
+import com.saged.nagham.data.FolderNode
+import com.saged.nagham.data.FolderTree
 import com.saged.nagham.data.LibraryStore
 import com.saged.nagham.data.MusicRepository
 import com.saged.nagham.data.Song
+import com.saged.nagham.data.SortOrder
 import com.saged.nagham.playback.PlayerState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Holds the library and the saved lists for the screens, and forwards player
  * commands to the PlayerManager.
  *
- * A ViewModel survives screen rotation, so scanning the library does not restart
- * every time the phone turns.
+ * Anything that walks the whole library (sorting, grouping into albums, artists and
+ * folders, filtering a search) runs off the main thread, because a phone with a few
+ * thousand songs should not stutter while it is being browsed.
  */
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -35,6 +47,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    val sortOrder: StateFlow<SortOrder> =
+        store.sortOrder.stateIn(viewModelScope, SharingStarted.Eagerly, SortOrder.NAME)
+
+    val sortedSongs: StateFlow<List<Song>> = combine(_songs, sortOrder) { songs, order ->
+        songs to order
+    }.map { (songs, order) ->
+        withContext(Dispatchers.Default) { sortSongs(songs, order) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val albums: StateFlow<List<AlbumGroup>> = _songs.map { songs ->
+        withContext(Dispatchers.Default) {
+            songs.groupBy { it.albumId }
+                .map { (albumId, list) ->
+                    AlbumGroup(
+                        id = albumId,
+                        title = list.first().albumOrUnknown,
+                        artist = list.first().artistOrUnknown,
+                        songs = list.sortedBy { it.title.lowercase() },
+                    )
+                }
+                .sortedBy { it.title.lowercase() }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val artists: StateFlow<List<ArtistGroup>> = _songs.map { songs ->
+        withContext(Dispatchers.Default) {
+            songs.groupBy { it.artistOrUnknown }
+                .map { (name, list) -> ArtistGroup(name, list.sortedBy { it.title.lowercase() }) }
+                .sortedBy { it.name.lowercase() }
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val folderTree: StateFlow<FolderNode> = _songs.map { songs ->
+        withContext(Dispatchers.Default) { FolderTree.build(songs) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, EMPTY_FOLDER)
+
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
+    @OptIn(FlowPreview::class)
+    val searchResults: StateFlow<List<Song>> = combine(
+        _query.debounce(200),
+        sortedSongs,
+    ) { text, songs -> text to songs }
+        .map { (text, songs) -> withContext(Dispatchers.Default) { filterSongs(songs, text) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     val favourites: StateFlow<Set<Long>> =
         store.favourites.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
@@ -42,12 +101,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         store.playlist.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val playlist: StateFlow<List<Song>> = combine(playlistIds, _songs) { ids, all ->
-        ids.mapNotNull { id -> all.firstOrNull { it.id == id } }
+        val byId = all.associateBy { it.id }
+        ids.mapNotNull { byId[it] }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val playerState: StateFlow<PlayerState> = playerManager.state
+    val sleepRemainingMs: StateFlow<Long?> = playerManager.sleepRemainingMs
 
-    fun refresh() {
+    /** Short confirmations for actions that would otherwise change nothing visible. */
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    private var lastRefreshAt = 0L
+
+    fun refresh(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        // Launching the app and then resuming it would otherwise read the whole
+        // library twice within a second.
+        if (!force && now - lastRefreshAt < 3_000L) return
+        lastRefreshAt = now
         viewModelScope.launch {
             _isLoading.value = true
             _songs.value = repository.loadSongs()
@@ -55,16 +127,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setSortOrder(order: SortOrder) {
+        viewModelScope.launch { store.setSortOrder(order) }
+    }
+
+    fun setQuery(text: String) {
+        _query.value = text
+    }
+
     fun toggleFavourite(songId: Long) {
         viewModelScope.launch { store.toggleFavourite(songId) }
     }
 
     fun addToPlaylist(songId: Long) {
-        viewModelScope.launch { store.addToPlaylist(songId) }
+        viewModelScope.launch {
+            store.addToPlaylist(songId)
+            _messages.tryEmit("Added to your playlist")
+        }
     }
 
     fun removeFromPlaylist(songId: Long) {
-        viewModelScope.launch { store.removeFromPlaylist(songId) }
+        viewModelScope.launch {
+            store.removeFromPlaylist(songId)
+            _messages.tryEmit("Removed from your playlist")
+        }
+    }
+
+    fun startSleepTimer(minutes: Int) {
+        playerManager.startSleepTimer(minutes)
+        _messages.tryEmit("Sleep timer set for $minutes minutes")
+    }
+
+    fun cancelSleepTimer() {
+        playerManager.cancelSleepTimer()
+        _messages.tryEmit("Sleep timer off")
     }
 
     fun play(song: Song, from: List<Song>) = playerManager.playSong(song, from)
@@ -84,4 +180,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleShuffle() = playerManager.toggleShuffle()
 
     fun cycleRepeat() = playerManager.cycleRepeat()
+
+    private companion object {
+        val EMPTY_FOLDER = FolderNode(name = "", path = "", totalSongs = 0, folders = emptyList(), songs = emptyList())
+
+        fun sortSongs(songs: List<Song>, order: SortOrder): List<Song> = when (order) {
+            SortOrder.NAME -> songs.sortedBy { it.title.lowercase() }
+            SortOrder.RECENT -> songs.sortedByDescending { it.dateAddedSeconds }
+            SortOrder.DURATION -> songs.sortedByDescending { it.durationMs }
+        }
+
+        fun filterSongs(songs: List<Song>, text: String): List<Song> {
+            val needle = text.trim()
+            if (needle.isEmpty()) return emptyList()
+            return songs.filter { song ->
+                song.title.contains(needle, ignoreCase = true) ||
+                    song.artist.contains(needle, ignoreCase = true) ||
+                    song.album.contains(needle, ignoreCase = true) ||
+                    song.folder.contains(needle, ignoreCase = true)
+            }
+        }
+    }
 }

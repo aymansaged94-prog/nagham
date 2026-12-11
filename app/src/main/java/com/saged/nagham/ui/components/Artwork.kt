@@ -20,20 +20,96 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.saged.nagham.data.albumArtUri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Loading cover art takes a few different routes depending on the Android version,
- * so it lives in one place. Results are cached in memory: a list of 500 songs must
- * not decode the same album cover 500 times.
+ * One place that loads cover art, for the whole app.
+ *
+ * Two problems this solves. First, a list of a few thousand songs must not decode
+ * the same cover a few thousand times: the same request is shared while it runs and
+ * the result is kept in a cache measured in bytes. Second, a small row does not need
+ * a 900 pixel bitmap, so the decoder is told the size it actually needs.
  */
-private object ArtworkCache {
-    private val cache = LruCache<String, Bitmap>(80)
+object ArtworkCache {
 
-    fun get(key: String): Bitmap? = cache.get(key)
+    private val maxBytes = (Runtime.getRuntime().maxMemory() / 6).toInt()
+    private var inFlight = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<Bitmap?>>()
+    private val lock = Mutex()
 
-    fun put(key: String, bitmap: Bitmap) {
-        cache.put(key, bitmap)
+    private val cache = object : LruCache<String, Bitmap>(maxBytes) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    fun cached(key: String): Bitmap? = cache.get(key)
+
+    /**
+     * Loads artwork for one song at the given pixel size. Concurrent callers asking
+     * for the same key wait on a single load instead of starting their own.
+     */
+    suspend fun load(context: Context, songUri: Uri, albumId: Long, sizePx: Int): Bitmap? {
+        val key = "$albumId-$sizePx"
+        cache.get(key)?.let { return it }
+
+        val fresh = lock.withLock {
+            inFlight[key] ?: kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async {
+                val bitmap = loadArtwork(context, songUri, albumId, sizePx)
+                if (bitmap != null) cache.put(key, bitmap)
+                bitmap
+            }.also { inFlight[key] = it }
+        }
+
+        return try {
+            fresh.await()
+        } finally {
+            lock.withLock { inFlight.remove(key) }
+        }
+    }
+
+    private fun loadArtwork(context: Context, songUri: Uri, albumId: Long, sizePx: Int): Bitmap? {
+        // Android 10 and newer: the media store can hand back a thumbnail of the file,
+        // including any cover art embedded in it, already scaled to the size we ask for.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                return context.contentResolver.loadThumbnail(songUri, Size(sizePx, sizePx), null)
+            }
+        }
+
+        // Fall back to the picture embedded in the audio file itself, decoded at a
+        // sample size close to what the row needs rather than at full resolution.
+        runCatching {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(context, songUri)
+                val bytes = retriever.embeddedPicture
+                if (bytes != null) return decodeScaled(bytes, sizePx)
+            } finally {
+                retriever.release()
+            }
+        }
+
+        // Last resort: the legacy album art provider, still present on many phones.
+        runCatching {
+            @Suppress("DEPRECATION")
+            return MediaStore.Images.Media.getBitmap(context.contentResolver, albumArtUri(albumId))
+        }
+
+        return null
+    }
+
+    private fun decodeScaled(bytes: ByteArray, sizePx: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= sizePx && bounds.outHeight / (sample * 2) >= sizePx) {
+            sample *= 2
+        }
+
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     }
 }
 
@@ -43,46 +119,14 @@ fun rememberArtwork(songUri: Uri, albumId: Long, sizePx: Int): ImageBitmap? {
     val key = "$albumId-$sizePx"
 
     var artwork by remember(key, songUri) {
-        mutableStateOf(ArtworkCache.get(key)?.asImageBitmap())
+        mutableStateOf(ArtworkCache.cached(key)?.asImageBitmap())
     }
 
     LaunchedEffect(key, songUri) {
         if (artwork != null) return@LaunchedEffect
-        val loaded = withContext(Dispatchers.IO) {
-            loadArtwork(context, songUri, albumId, sizePx)?.also { ArtworkCache.put(key, it) }
-        }
+        val loaded = ArtworkCache.load(context, songUri, albumId, sizePx)
         artwork = loaded?.asImageBitmap()
     }
 
     return artwork
-}
-
-private fun loadArtwork(context: Context, songUri: Uri, albumId: Long, sizePx: Int): Bitmap? {
-    // Android 10 and newer: the media store can hand back a thumbnail of the file,
-    // including any cover art embedded in it.
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        runCatching {
-            return context.contentResolver.loadThumbnail(songUri, Size(sizePx, sizePx), null)
-        }
-    }
-
-    // Fall back to the picture embedded in the audio file itself.
-    runCatching {
-        val retriever = MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(context, songUri)
-            val bytes = retriever.embeddedPicture
-            if (bytes != null) return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        } finally {
-            retriever.release()
-        }
-    }
-
-    // Last resort: the legacy album art provider, still present on many phones.
-    runCatching {
-        @Suppress("DEPRECATION")
-        return MediaStore.Images.Media.getBitmap(context.contentResolver, albumArtUri(albumId))
-    }
-
-    return null
 }

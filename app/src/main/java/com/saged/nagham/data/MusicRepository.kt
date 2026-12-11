@@ -17,21 +17,24 @@ import kotlinx.coroutines.withContext
 class MusicRepository(private val context: Context) {
 
     suspend fun loadSongs(): List<Song> = withContext(Dispatchers.IO) {
+        val started = System.currentTimeMillis()
         val songs = query(withMusicFilter = true)
         // Some phones and file sources never set the "music" flag on a file, which
         // would leave the app showing nothing at all. If the strict query comes back
-        // empty, ask again for every audio file and filter the obvious non-music out.
+        // empty, ask again for every audio file and skip the obvious non-music.
         val result = if (songs.isEmpty()) {
             Log.d(TAG, "No rows with the music filter, retrying without it")
             query(withMusicFilter = false)
         } else {
             songs
         }
-        Log.d(TAG, "Loaded ${result.size} songs")
+        Log.d(TAG, "Loaded ${result.size} songs in ${System.currentTimeMillis() - started} ms")
         result
     }
 
     private fun query(withMusicFilter: Boolean): List<Song> {
+        val hasRelativePath = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
         val projection = buildList {
             add(MediaStore.Audio.Media._ID)
             add(MediaStore.Audio.Media.TITLE)
@@ -40,8 +43,12 @@ class MusicRepository(private val context: Context) {
             add(MediaStore.Audio.Media.ALBUM_ID)
             add(MediaStore.Audio.Media.DURATION)
             add(MediaStore.Audio.Media.YEAR)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            add(MediaStore.Audio.Media.DATE_ADDED)
+            if (hasRelativePath) {
                 add(MediaStore.Audio.Media.RELATIVE_PATH)
+            } else {
+                @Suppress("DEPRECATION")
+                add(MediaStore.Audio.Media.DATA)
             }
         }.toTypedArray()
 
@@ -49,7 +56,7 @@ class MusicRepository(private val context: Context) {
         val selection = if (withMusicFilter) "${MediaStore.Audio.Media.IS_MUSIC} != 0" else null
         val sortOrder = "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
 
-        val songs = mutableListOf<Song>()
+        val songs = ArrayList<Song>(512)
 
         // A revoked permission or a broken media index should not crash the app.
         runCatching {
@@ -67,14 +74,22 @@ class MusicRepository(private val context: Context) {
                 val albumIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
                 val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val yearColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
-                val pathColumn = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
+                val dateAddedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                val pathColumn = cursor.getColumnIndex(
+                    if (hasRelativePath) MediaStore.Audio.Media.RELATIVE_PATH else MediaStore.Audio.Media.DATA,
+                )
 
                 while (cursor.moveToNext()) {
-                    // Without the music flag, skip the folders that hold sounds, not songs.
-                    if (!withMusicFilter && pathColumn >= 0) {
-                        val folder = cursor.getString(pathColumn).orEmpty().lowercase()
-                        if (isSoundEffectFolder(folder)) continue
+                    val rawPath = if (pathColumn >= 0) cursor.getString(pathColumn).orEmpty() else ""
+                    val folder = if (hasRelativePath) {
+                        rawPath.trimEnd('/')
+                    } else {
+                        rawPath.substringBeforeLast('/', "").removePrefix("/storage/emulated/0/").removePrefix("/sdcard/")
                     }
+
+                    // Without the music flag, skip the folders that hold sounds, not songs.
+                    if (!withMusicFilter && isSoundEffectFolder(folder.lowercase())) continue
+
                     val id = cursor.getLong(idColumn)
                     songs += Song(
                         id = id,
@@ -88,6 +103,8 @@ class MusicRepository(private val context: Context) {
                         albumId = cursor.getLong(albumIdColumn),
                         durationMs = cursor.getLong(durationColumn),
                         year = cursor.getInt(yearColumn),
+                        folder = folder,
+                        dateAddedSeconds = cursor.getLong(dateAddedColumn),
                     )
                 }
             }

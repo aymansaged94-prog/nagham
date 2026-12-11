@@ -46,9 +46,14 @@ class PlayerManager(context: Context) {
     private var controller: MediaController? = null
     private var queue: List<Song> = emptyList()
     private var ticker: Job? = null
+    private var sleepJob: Job? = null
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
+
+    /** Milliseconds left on the sleep timer, or null when it is off. */
+    private val _sleepRemainingMs = MutableStateFlow<Long?>(null)
+    val sleepRemainingMs: StateFlow<Long?> = _sleepRemainingMs.asStateFlow()
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -105,6 +110,33 @@ class PlayerManager(context: Context) {
 
     fun seekTo(positionMs: Long) {
         controller?.seekTo(positionMs)
+    }
+
+    /**
+     * Pauses playback when the time is up. The countdown lives here, not in a
+     * screen, so it keeps running while the app is in the background.
+     */
+    fun startSleepTimer(minutes: Int) {
+        sleepJob?.cancel()
+        val endsAt = System.currentTimeMillis() + minutes * 60_000L
+        sleepJob = scope.launch {
+            while (isActive) {
+                val remaining = endsAt - System.currentTimeMillis()
+                if (remaining <= 0L) {
+                    controller?.pause()
+                    _sleepRemainingMs.value = null
+                    return@launch
+                }
+                _sleepRemainingMs.value = remaining
+                delay(1_000)
+            }
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepJob?.cancel()
+        sleepJob = null
+        _sleepRemainingMs.value = null
     }
 
     fun toggleShuffle() {

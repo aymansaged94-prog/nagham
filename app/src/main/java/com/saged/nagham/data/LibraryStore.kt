@@ -22,6 +22,7 @@ class LibraryStore(private val context: Context) {
     private object Keys {
         val favourites = stringSetPreferencesKey("favourite_song_ids")
         val playlist = stringPreferencesKey("playlist_song_ids")
+        val sortOrder = stringPreferencesKey("sort_order")
     }
 
     val favourites: Flow<Set<Long>> = context.libraryDataStore.data.map { preferences ->
@@ -32,6 +33,17 @@ class LibraryStore(private val context: Context) {
         preferences[Keys.playlist].orEmpty()
             .split(',')
             .mapNotNull { it.trim().toLongOrNull() }
+    }
+
+    /** The order the song list is shown in, remembered between launches. */
+    val sortOrder: Flow<SortOrder> = context.libraryDataStore.data.map { preferences ->
+        SortOrder.fromName(preferences[Keys.sortOrder])
+    }
+
+    suspend fun setSortOrder(order: SortOrder) {
+        context.libraryDataStore.edit { preferences ->
+            preferences[Keys.sortOrder] = order.name
+        }
     }
 
     suspend fun toggleFavourite(songId: Long) {

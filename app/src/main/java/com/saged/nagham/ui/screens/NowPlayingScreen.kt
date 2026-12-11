@@ -26,14 +26,18 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,9 +81,28 @@ fun NowPlayingScreen(
     onCycleRepeat: () -> Unit,
     onToggleFavourite: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    sleepRemainingMs: Long?,
+    onStartSleepTimer: (Int) -> Unit,
+    onCancelSleepTimer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val song = state.song
+    var showTimerDialog by remember { mutableStateOf(false) }
+
+    if (showTimerDialog) {
+        SleepTimerDialog(
+            isRunning = sleepRemainingMs != null,
+            onDismiss = { showTimerDialog = false },
+            onPick = { minutes ->
+                showTimerDialog = false
+                onStartSleepTimer(minutes)
+            },
+            onCancelTimer = {
+                showTimerDialog = false
+                onCancelSleepTimer()
+            },
+        )
+    }
 
     Box(
         modifier = modifier
@@ -110,6 +133,13 @@ fun NowPlayingScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f),
                 )
+                IconButton(onClick = { showTimerDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Timer,
+                        contentDescription = "Sleep timer",
+                        tint = if (sleepRemainingMs != null) Accent else TextSecondary,
+                    )
+                }
                 IconButton(onClick = onToggleFavourite, enabled = song != null) {
                     Icon(
                         imageVector = if (isFavourite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -237,6 +267,20 @@ fun NowPlayingScreen(
                     color = TextSecondary,
                     fontSize = 12.sp,
                 )
+                if (sleepRemainingMs != null) {
+                    Spacer(Modifier.size(12.dp))
+                    Text(
+                        text = "Sleep ${formatCountdown(sleepRemainingMs)}",
+                        color = Accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Accent.copy(alpha = 0.18f))
+                            .clickable { showTimerDialog = true }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
                 Spacer(Modifier.size(18.dp))
                 Icon(
                     Icons.Rounded.Add,
@@ -283,4 +327,58 @@ private fun SeekBar(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) 
             Text(text = formatDuration(durationMs), color = TextSecondary, fontSize = 11.sp)
         }
     }
+}
+
+/** mm:ss, or h:mm:ss past an hour. */
+private fun formatCountdown(millis: Long): String {
+    val totalSeconds = (millis / 1000).coerceAtLeast(0)
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        "%d:%02d:%02d".format(hours, minutes, seconds)
+    } else {
+        "%d:%02d".format(minutes, seconds)
+    }
+}
+
+@Composable
+private fun SleepTimerDialog(
+    isRunning: Boolean,
+    onDismiss: () -> Unit,
+    onPick: (Int) -> Unit,
+    onCancelTimer: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Surface2,
+        title = { Text("Sleep timer", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
+        text = {
+            Column {
+                Text(
+                    text = "Music stops on its own after the time you pick.",
+                    color = TextSecondary,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(14.dp))
+                listOf(5, 15, 30, 45, 60).forEach { minutes ->
+                    Text(
+                        text = "$minutes minutes",
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onPick(minutes) }
+                            .padding(vertical = 10.dp, horizontal = 4.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = if (isRunning) onCancelTimer else onDismiss) {
+                Text(if (isRunning) "Turn it off" else "Cancel", color = Accent)
+            }
+        },
+    )
 }

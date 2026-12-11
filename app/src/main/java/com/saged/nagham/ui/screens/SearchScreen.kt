@@ -20,11 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -43,34 +38,24 @@ import com.saged.nagham.ui.theme.TextSecondary
  */
 @Composable
 fun SearchScreen(
-    songs: List<Song>,
+    results: List<Song>,
+    query: String,
+    onQuery: (String) -> Unit,
     favourites: Set<Long>,
     currentSongId: Long?,
     onPlay: (Song, List<Song>) -> Unit,
     onFavourite: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
-
-    val results = remember(query, songs) {
-        val needle = query.trim()
-        if (needle.isEmpty()) {
-            emptyList()
-        } else {
-            songs.filter { song ->
-                song.title.contains(needle, ignoreCase = true) ||
-                    song.artist.contains(needle, ignoreCase = true) ||
-                    song.album.contains(needle, ignoreCase = true)
-            }
-        }
-    }
+    // The filtering itself happens in the ViewModel, off the main thread and a
+    // moment after the last keystroke, so a big library does not stutter.
 
     Column(modifier = modifier.fillMaxSize()) {
         ScreenHeader(title = "Search")
 
         TextField(
             value = query,
-            onValueChange = { query = it },
+            onValueChange = onQuery,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
@@ -80,7 +65,7 @@ fun SearchScreen(
             },
             trailingIcon = {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
+                    IconButton(onClick = { onQuery("") }) {
                         Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = TextSecondary)
                     }
                 }
