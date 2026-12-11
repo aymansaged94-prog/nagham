@@ -27,6 +27,9 @@ else
   echo "could not fetch the previous build"
 fi
 
+# The old build used a different key, so it has to go before the new one lands.
+adb uninstall com.saged.nagham || true
+
 echo "=== Installing the new build ==="
 adb install /tmp/published.apk
 adb shell pm list packages | grep com.saged.nagham
