@@ -82,9 +82,9 @@ class MusicRepository(private val context: Context) {
                             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                             id,
                         ),
-                        title = cursor.getString(titleColumn).orEmpty().ifBlank { "Untitled" },
-                        artist = cursor.getString(artistColumn).orEmpty(),
-                        album = cursor.getString(albumColumn).orEmpty(),
+                        title = cursor.getString(titleColumn).cleanTag().ifBlank { "Untitled" },
+                        artist = cursor.getString(artistColumn).cleanTag(),
+                        album = cursor.getString(albumColumn).cleanTag(),
                         albumId = cursor.getLong(albumIdColumn),
                         durationMs = cursor.getLong(durationColumn),
                         year = cursor.getInt(yearColumn),
@@ -96,6 +96,15 @@ class MusicRepository(private val context: Context) {
         }
 
         return songs
+    }
+
+    /**
+     * MediaStore fills in "<unknown>" when a file has no artist or album tag,
+     * which would show up in the UI as literal text. Treat it as missing.
+     */
+    private fun String?.cleanTag(): String {
+        val value = this.orEmpty().trim()
+        return if (value.equals("<unknown>", ignoreCase = true)) "" else value
     }
 
     /** Ringtones, alarms and notification sounds are not songs. */

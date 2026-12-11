@@ -161,7 +161,9 @@ def main():
     tap_text("Songs")
     time.sleep(1)
 
-    if tap_text("Midnight Drive"):
+    # Prefer the track whose metadata finished scanning, it is the one with cover art.
+    opened = tap_text("Cairo Lights") or tap_text("01")
+    if opened:
         wait_for_text("NOW PLAYING", timeout=10)
         shot("03-now-playing")
 
