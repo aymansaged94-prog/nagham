@@ -47,22 +47,51 @@ def wait_scanned(expected, timeout=180):
     return False
 
 
-def tap_text(label):
-    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
-    raw = adb("exec-out", "cat", "/sdcard/ui.xml")
+def dump_root(retries=4):
+    """uiautomator refuses to dump while the screen is animating, so retry."""
     import xml.etree.ElementTree as ET
-    try:
-        root = ET.fromstring(raw)
-    except ET.ParseError:
+    for _ in range(retries):
+        adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+        raw = adb("exec-out", "cat", "/sdcard/ui.xml")
+        try:
+            return ET.fromstring(raw)
+        except ET.ParseError:
+            time.sleep(2)
+    return None
+
+
+def tap_xy(x, y):
+    adb("shell", "input", "tap", str(x), str(y))
+    time.sleep(2)
+
+
+def screen_has(text):
+    root = dump_root()
+    if root is None:
         return False
     for node in root.iter("node"):
-        text = (node.get("text") or "") + "|" + (node.get("content-desc") or "")
-        if label in text and node.get("bounds"):
-            x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
-            adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
-            time.sleep(1.5)
+        label = (node.get("text") or "") + "|" + (node.get("content-desc") or "")
+        if text in label:
             return True
     return False
+
+
+def tap_switch():
+    """Compose renders the switch as its own node; tap its centre."""
+    root = dump_root()
+    if root is None:
+        return False
+    for node in root.iter("node"):
+        if "Switch" in (node.get("class") or "") and node.get("bounds"):
+            x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
+            tap_xy((x1 + x2) // 2, (y1 + y2) // 2)
+            return True
+    return False
+
+
+# Bottom bar positions on the Pixel 6 profile used by the emulator.
+SETTINGS_TAB = (945, 2300)
+LIBRARY_TAB = (135, 2300)
 
 
 def duplicates_log():
@@ -94,13 +123,17 @@ def main():
     time.sleep(8)
     shot("11-duplicates-hidden")
 
-    tap_text("Settings")
+    tap_xy(*SETTINGS_TAB)
+    if not screen_has("Hide duplicates"):
+        log("WARNING: the settings screen did not open")
     shot("12-duplicates-setting")
 
     # Turn the filter off and come back: every copy should appear.
-    tap_text("Hide duplicates")
+    if not tap_switch():
+        log("WARNING: could not find the duplicates switch")
     time.sleep(2)
-    tap_text("Library")
+    shot("12b-duplicates-switch-off")
+    tap_xy(*LIBRARY_TAB)
     shot("13-duplicates-shown")
 
     log("--- duplicate decisions the app logged ---")
