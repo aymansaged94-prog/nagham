@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Nagham" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF08080B</item>
+        <item name="android:navigationBarColor">#FF08080B</item>
+        <item name="android:statusBarColor">#FF08080B</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

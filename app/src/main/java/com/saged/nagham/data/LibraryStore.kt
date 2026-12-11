@@ -1,0 +1,64 @@
+package com.saged.nagham.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.libraryDataStore by preferencesDataStore(name = "library")
+
+/**
+ * Favourites and the one saved playlist, kept on disk with DataStore.
+ *
+ * DataStore is the modern replacement for SharedPreferences: it writes the whole
+ * file safely from a background thread and exposes the values as a Flow, so the
+ * UI updates by itself when something changes.
+ */
+class LibraryStore(private val context: Context) {
+
+    private object Keys {
+        val favourites = stringSetPreferencesKey("favourite_song_ids")
+        val playlist = stringPreferencesKey("playlist_song_ids")
+    }
+
+    val favourites: Flow<Set<Long>> = context.libraryDataStore.data.map { preferences ->
+        preferences[Keys.favourites].orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+    }
+
+    val playlist: Flow<List<Long>> = context.libraryDataStore.data.map { preferences ->
+        preferences[Keys.playlist].orEmpty()
+            .split(',')
+            .mapNotNull { it.trim().toLongOrNull() }
+    }
+
+    suspend fun toggleFavourite(songId: Long) {
+        context.libraryDataStore.edit { preferences ->
+            val current = preferences[Keys.favourites].orEmpty()
+            val key = songId.toString()
+            preferences[Keys.favourites] =
+                if (current.contains(key)) current - key else current + key
+        }
+    }
+
+    suspend fun addToPlaylist(songId: Long) {
+        context.libraryDataStore.edit { preferences ->
+            val current = preferences[Keys.playlist].orEmpty()
+                .split(',')
+                .mapNotNull { it.trim().toLongOrNull() }
+            if (current.contains(songId)) return@edit
+            preferences[Keys.playlist] = (current + songId).joinToString(",")
+        }
+    }
+
+    suspend fun removeFromPlaylist(songId: Long) {
+        context.libraryDataStore.edit { preferences ->
+            val current = preferences[Keys.playlist].orEmpty()
+                .split(',')
+                .mapNotNull { it.trim().toLongOrNull() }
+            preferences[Keys.playlist] = current.filterNot { it == songId }.joinToString(",")
+        }
+    }
+}
