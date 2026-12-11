@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,7 @@ import com.saged.nagham.ui.AlbumGroup
 import com.saged.nagham.ui.ArtistGroup
 import com.saged.nagham.ui.components.AlbumArt
 import com.saged.nagham.ui.components.EmptyState
+import com.saged.nagham.ui.components.LocalArtworkEnabled
 import com.saged.nagham.ui.components.PillTabs
 import com.saged.nagham.ui.components.ScreenHeader
 import com.saged.nagham.ui.components.SongRow
@@ -158,8 +160,6 @@ fun LibraryScreen(
 private fun SongsTab(
     songs: List<Song>,
     sortOrder: SortOrder,
-    hiddenDuplicateCount: Int,
-    hiddenPerFolder: Map<String, Int>,
     favourites: Set<Long>,
     currentSongId: Long?,
     onPlay: (Song, List<Song>) -> Unit,
@@ -173,20 +173,22 @@ private fun SongsTab(
         SortChips(sortOrder, onSortOrder)
 
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                items(items = songs, key = { it.id }) { song ->
-                    SongRow(
-                        song = song,
-                        isFavourite = favourites.contains(song.id),
-                        isCurrent = song.id == currentSongId,
-                        onClick = { onPlay(song, songs) },
-                        onFavourite = { onFavourite(song.id) },
-                    )
+            CompositionLocalProvider(LocalArtworkEnabled provides !listState.isScrollInProgress) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items(items = songs, key = { it.id }, contentType = { "song" }) { song ->
+                        SongRow(
+                            song = song,
+                            isFavourite = favourites.contains(song.id),
+                            isCurrent = song.id == currentSongId,
+                            onClick = { onPlay(song, songs) },
+                            onFavourite = { onFavourite(song.id) },
+                        )
+                    }
                 }
             }
 

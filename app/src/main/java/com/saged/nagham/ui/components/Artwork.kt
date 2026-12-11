@@ -10,6 +10,7 @@ import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,17 +119,25 @@ object ArtworkCache {
     }
 }
 
+/**
+ * Set to false while a list is being flung, so the phone spends its time scrolling
+ * rather than decoding covers that are about to leave the screen. Rows keep their
+ * coloured placeholder and fill in the artwork as soon as the list settles.
+ */
+val LocalArtworkEnabled = compositionLocalOf { true }
+
 @Composable
 fun rememberArtwork(songUri: Uri, albumId: Long, sizePx: Int): ImageBitmap? {
     val context = LocalContext.current
+    val enabled = LocalArtworkEnabled.current
     val key = "$albumId-$sizePx"
 
     var artwork by remember(key, songUri) {
         mutableStateOf(ArtworkCache.cached(key)?.asImageBitmap())
     }
 
-    LaunchedEffect(key, songUri) {
-        if (artwork != null) return@LaunchedEffect
+    LaunchedEffect(key, songUri, enabled) {
+        if (!enabled || artwork != null) return@LaunchedEffect
         val loaded = ArtworkCache.load(context, songUri, albumId, sizePx)
         artwork = loaded?.asImageBitmap()
     }

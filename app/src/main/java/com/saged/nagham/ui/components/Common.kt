@@ -88,7 +88,7 @@ fun SongRow(
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AlbumArt(song = song, modifier = Modifier.size(52.dp), shape = RoundedCornerShape(14.dp))
+        AlbumArt(song = song, modifier = Modifier.size(52.dp), shape = RoundedCornerShape(14.dp), sizePx = 160)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -214,7 +214,7 @@ fun MiniPlayer(
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AlbumArt(song = song, modifier = Modifier.size(46.dp), shape = RoundedCornerShape(14.dp))
+        AlbumArt(song = song, modifier = Modifier.size(46.dp), shape = RoundedCornerShape(14.dp), sizePx = 160)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
