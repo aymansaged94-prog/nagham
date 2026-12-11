@@ -127,6 +127,17 @@ def main():
     time.sleep(6)
 
     ensure_app()
+
+    # Diagnostics: what the media index actually holds, and what the app logged.
+    print("--- media rows ---", flush=True)
+    print(subprocess.run(
+        ["adb", "shell", "content", "query", "--uri", "content://media/external/audio/media",
+         "--projection", "title:is_music:duration:relative_path"],
+        capture_output=True).stdout.decode("utf-8", "ignore"), flush=True)
+    print("--- app log ---", flush=True)
+    print(subprocess.run(["adb", "logcat", "-d", "-s", "Nagham:*", "AndroidRuntime:E"],
+                         capture_output=True).stdout.decode("utf-8", "ignore"), flush=True)
+
     shot("01-library")
 
     if tap_text("Albums"):

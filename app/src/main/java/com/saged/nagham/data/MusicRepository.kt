@@ -2,7 +2,9 @@ package com.saged.nagham.data
 
 import android.content.ContentUris
 import android.content.Context
+import android.os.Build
 import android.provider.MediaStore
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -15,18 +17,36 @@ import kotlinx.coroutines.withContext
 class MusicRepository(private val context: Context) {
 
     suspend fun loadSongs(): List<Song> = withContext(Dispatchers.IO) {
-        val projection = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.ALBUM_ID,
-            MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.YEAR,
-        )
+        val songs = query(withMusicFilter = true)
+        // Some phones and file sources never set the "music" flag on a file, which
+        // would leave the app showing nothing at all. If the strict query comes back
+        // empty, ask again for every audio file and filter the obvious non-music out.
+        val result = if (songs.isEmpty()) {
+            Log.d(TAG, "No rows with the music filter, retrying without it")
+            query(withMusicFilter = false)
+        } else {
+            songs
+        }
+        Log.d(TAG, "Loaded ${result.size} songs")
+        result
+    }
+
+    private fun query(withMusicFilter: Boolean): List<Song> {
+        val projection = buildList {
+            add(MediaStore.Audio.Media._ID)
+            add(MediaStore.Audio.Media.TITLE)
+            add(MediaStore.Audio.Media.ARTIST)
+            add(MediaStore.Audio.Media.ALBUM)
+            add(MediaStore.Audio.Media.ALBUM_ID)
+            add(MediaStore.Audio.Media.DURATION)
+            add(MediaStore.Audio.Media.YEAR)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(MediaStore.Audio.Media.RELATIVE_PATH)
+            }
+        }.toTypedArray()
 
         // IS_MUSIC filters out ringtones, alarms and notification sounds.
-        val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
+        val selection = if (withMusicFilter) "${MediaStore.Audio.Media.IS_MUSIC} != 0" else null
         val sortOrder = "${MediaStore.Audio.Media.TITLE} COLLATE NOCASE ASC"
 
         val songs = mutableListOf<Song>()
@@ -47,8 +67,14 @@ class MusicRepository(private val context: Context) {
                 val albumIdColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
                 val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val yearColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
+                val pathColumn = cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH)
 
                 while (cursor.moveToNext()) {
+                    // Without the music flag, skip the folders that hold sounds, not songs.
+                    if (!withMusicFilter && pathColumn >= 0) {
+                        val folder = cursor.getString(pathColumn).orEmpty().lowercase()
+                        if (isSoundEffectFolder(folder)) continue
+                    }
                     val id = cursor.getLong(idColumn)
                     songs += Song(
                         id = id,
@@ -65,8 +91,18 @@ class MusicRepository(private val context: Context) {
                     )
                 }
             }
+        }.onFailure {
+            Log.e(TAG, "Could not read the audio library", it)
         }
 
-        songs
+        return songs
+    }
+
+    /** Ringtones, alarms and notification sounds are not songs. */
+    private fun isSoundEffectFolder(folder: String): Boolean =
+        listOf("ringtone", "alarm", "notification", "ui/").any { folder.contains(it) }
+
+    private companion object {
+        const val TAG = "Nagham"
     }
 }
