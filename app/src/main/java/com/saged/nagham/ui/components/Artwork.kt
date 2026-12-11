@@ -19,7 +19,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import com.saged.nagham.data.albumArtUri
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -36,7 +40,8 @@ import java.util.concurrent.ConcurrentHashMap
 object ArtworkCache {
 
     private val maxBytes = (Runtime.getRuntime().maxMemory() / 6).toInt()
-    private var inFlight = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<Bitmap?>>()
+    private val inFlight = ConcurrentHashMap<String, Deferred<Bitmap?>>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
 
     private val cache = object : LruCache<String, Bitmap>(maxBytes) {
@@ -54,7 +59,7 @@ object ArtworkCache {
         cache.get(key)?.let { return it }
 
         val fresh = lock.withLock {
-            inFlight[key] ?: kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async {
+            inFlight[key] ?: scope.async {
                 val bitmap = loadArtwork(context, songUri, albumId, sizePx)
                 if (bitmap != null) cache.put(key, bitmap)
                 bitmap

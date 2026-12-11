@@ -247,7 +247,7 @@ private fun AlphabetStrip(modifier: Modifier = Modifier, onLetter: (Char) -> Uni
                         current = letters.indexOf(letter)
                         onLetter(letter)
                     },
-                    onDrag = { change, _ ->
+                    onVerticalDrag = { change, _ ->
                         val letter = letterAt(change.position.y / size.height.toFloat())
                         if (letters.indexOf(letter) != current) {
                             current = letters.indexOf(letter)
