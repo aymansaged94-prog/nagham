@@ -61,7 +61,7 @@ def make_library():
         script = (
             f"mkdir -p {folder} && cd {folder} && "
             f"for i in $(seq 1 {per_folder}); do cp /sdcard/Music/base.mp3 "
-            f"\"Track {index * per_folder + i}.mp3\"; done"
+            f"\"Track {index * per_folder}-$i.mp3\"; done"
         )
         log(f"creating tracks in {folder}")
         adb("shell", script, check=True)

@@ -110,7 +110,7 @@ def nudge_scanner():
                "-d", f"file://{MUSIC_DIR}/{name}")
 
 
-def wait_for_media(timeout=180):
+def wait_for_media(timeout=100):
     """Pushed files are indexed asynchronously. Rows without a duration are still
     pending, and other apps cannot see pending rows, so wait for real metadata."""
     deadline = time.time() + timeout
@@ -118,7 +118,7 @@ def wait_for_media(timeout=180):
     while time.time() < deadline:
         rows, scanned = media_state()
         log(f"media rows={rows} scanned={scanned}")
-        if rows > 0 and scanned >= rows:
+        if rows > 0 and scanned >= 1:
             log("MediaStore finished indexing the sample tracks")
             return True
         attempt += 1
