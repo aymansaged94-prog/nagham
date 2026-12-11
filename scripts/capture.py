@@ -85,32 +85,47 @@ def ensure_app():
         time.sleep(4)
 
 
-def music_rows():
-    result = subprocess.run(
+def media_state():
+    """Returns (rows, scanned) where scanned counts rows whose duration was read."""
+    out = subprocess.run(
         ["adb", "shell", "content", "query", "--uri", "content://media/external/audio/media",
-         "--projection", "title"],
+         "--projection", "title:duration"],
         capture_output=True,
     ).stdout.decode("utf-8", "ignore")
-    return result.count("title=")
+    rows = out.count("title=")
+    scanned = sum(1 for line in out.splitlines() if "title=" in line and "duration=NULL" not in line)
+    return rows, scanned
 
 
-def wait_for_media(timeout=90):
-    """MediaStore indexes pushed files on its own; give it time and nudge it."""
+def nudge_scanner():
+    sh("shell", "content", "call", "--uri", "content://media/", "--method",
+       "scan_volume", "--arg", "external_primary")
+    sh("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_MOUNTED",
+       "-d", "file:///sdcard")
+    files = subprocess.run(["adb", "shell", "ls", MUSIC_DIR], capture_output=True
+                           ).stdout.decode("utf-8", "ignore").split()
+    for name in files:
+        if name.endswith(".mp3"):
+            sh("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+               "-d", f"file://{MUSIC_DIR}/{name}")
+
+
+def wait_for_media(timeout=180):
+    """Pushed files are indexed asynchronously. Rows without a duration are still
+    pending, and other apps cannot see pending rows, so wait for real metadata."""
     deadline = time.time() + timeout
     attempt = 0
     while time.time() < deadline:
-        rows = music_rows()
-        if rows > 0:
-            log(f"MediaStore sees {rows} tracks")
+        rows, scanned = media_state()
+        log(f"media rows={rows} scanned={scanned}")
+        if rows > 0 and scanned >= rows:
+            log("MediaStore finished indexing the sample tracks")
             return True
         attempt += 1
-        if attempt % 3 == 0:
-            sh("shell", "content", "call", "--uri", "content://media/", "--method",
-               "scan_volume", "--arg", "external_primary")
-            sh("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_MOUNTED",
-               "-d", "file:///sdcard")
-        time.sleep(4)
-    log("WARNING: MediaStore never saw the pushed tracks")
+        if attempt % 2 == 0:
+            nudge_scanner()
+        time.sleep(6)
+    log("WARNING: MediaStore never finished indexing the pushed tracks")
     return False
 
 
