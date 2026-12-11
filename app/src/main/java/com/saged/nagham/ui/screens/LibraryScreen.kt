@@ -243,12 +243,12 @@ private fun AlphabetStrip(modifier: Modifier = Modifier, onLetter: (Char) -> Uni
             .pointerInput(letters) {
                 detectVerticalDragGestures(
                     onDragStart = { offset ->
-                        val letter = letterAt(offset.y / size.height)
+                        val letter = letterAt(offset.y / size.height.toFloat())
                         current = letters.indexOf(letter)
                         onLetter(letter)
                     },
                     onDrag = { change, _ ->
-                        val letter = letterAt(change.position.y / size.height)
+                        val letter = letterAt(change.position.y / size.height.toFloat())
                         if (letters.indexOf(letter) != current) {
                             current = letters.indexOf(letter)
                             onLetter(letter)
@@ -257,7 +257,7 @@ private fun AlphabetStrip(modifier: Modifier = Modifier, onLetter: (Char) -> Uni
                 )
             }
             .pointerInput(letters) {
-                detectTapGestures { offset -> onLetter(letterAt(offset.y / size.height)) }
+                detectTapGestures { offset -> onLetter(letterAt(offset.y / size.height.toFloat())) }
             },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceEvenly,
