@@ -14,6 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,6 +27,7 @@ import androidx.compose.ui.unit.sp
 import com.saged.nagham.ui.components.ScreenHeader
 import com.saged.nagham.ui.theme.Accent
 import com.saged.nagham.ui.theme.Surface1
+import com.saged.nagham.ui.theme.Surface2
 import com.saged.nagham.ui.theme.TextPrimary
 import com.saged.nagham.ui.theme.TextSecondary
 
@@ -38,8 +41,11 @@ fun SettingsScreen(
     albumCount: Int,
     artistCount: Int,
     favouriteCount: Int,
+    hiddenDuplicateCount: Int,
+    hideDuplicates: Boolean,
     isLoading: Boolean,
     onRescan: () -> Unit,
+    onToggleDuplicates: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -68,6 +74,47 @@ fun SettingsScreen(
             subtitle = "Read the phone's media index again after adding music",
             onClick = onRescan,
         )
+
+        Spacer(Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Surface1)
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Hide duplicates",
+                    color = TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (hideDuplicates) {
+                        "إخفاء المكرر · on, $hiddenDuplicateCount hidden"
+                    } else {
+                        "إخفاء المكرر · off, every copy is shown"
+                    },
+                    color = TextSecondary,
+                    fontSize = 12.sp,
+                )
+            }
+            Switch(
+                checked = hideDuplicates,
+                onCheckedChange = onToggleDuplicates,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = TextPrimary,
+                    checkedTrackColor = Accent,
+                    uncheckedThumbColor = TextSecondary,
+                    uncheckedTrackColor = Surface2,
+                ),
+            )
+        }
 
         Spacer(Modifier.height(20.dp))
         Text(

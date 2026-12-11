@@ -82,6 +82,8 @@ fun LibraryScreen(
     artists: List<ArtistGroup>,
     folderTree: FolderNode,
     sortOrder: SortOrder,
+    hiddenDuplicateCount: Int,
+    hiddenPerFolder: Map<String, Int>,
     favourites: Set<Long>,
     currentSongId: Long?,
     isLoading: Boolean,
@@ -102,6 +104,18 @@ fun LibraryScreen(
                 else -> "${songs.size} songs on this phone"
             },
         )
+        if (hiddenDuplicateCount > 0) {
+            Text(
+                text = if (hiddenDuplicateCount == 1) {
+                    "1 duplicate hidden · change it in Settings"
+                } else {
+                    "$hiddenDuplicateCount duplicates hidden · change it in Settings"
+                },
+                color = TextSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp),
+            )
+        }
         PillTabs(
             labels = listOf("Songs", "Albums", "Artists", "Folders"),
             selectedIndex = tab,
@@ -135,7 +149,7 @@ fun LibraryScreen(
             SONGS_TAB -> SongsTab(songs, sortOrder, favourites, currentSongId, onPlay, onFavourite, onSortOrder)
             ALBUMS_TAB -> AlbumsTab(albums, currentSongId, onPlay)
             ARTISTS_TAB -> ArtistsTab(artists, currentSongId, onPlay)
-            else -> FoldersTab(folderTree, favourites, currentSongId, onPlay, onFavourite)
+            else -> FoldersTab(folderTree, hiddenPerFolder, favourites, currentSongId, onPlay, onFavourite)
         }
     }
 }
@@ -144,6 +158,8 @@ fun LibraryScreen(
 private fun SongsTab(
     songs: List<Song>,
     sortOrder: SortOrder,
+    hiddenDuplicateCount: Int,
+    hiddenPerFolder: Map<String, Int>,
     favourites: Set<Long>,
     currentSongId: Long?,
     onPlay: (Song, List<Song>) -> Unit,
@@ -371,6 +387,7 @@ private fun ArtistsTab(
 @Composable
 private fun FoldersTab(
     folderTree: FolderNode,
+    hiddenPerFolder: Map<String, Int>,
     favourites: Set<Long>,
     currentSongId: Long?,
     onPlay: (Song, List<Song>) -> Unit,
@@ -405,6 +422,20 @@ private fun FoldersTab(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+
+        val hiddenInThisFolder = hiddenPerFolder[node.path] ?: 0
+        if (hiddenInThisFolder > 0) {
+            Text(
+                text = if (hiddenInThisFolder == 1) {
+                    "1 duplicate copy in this folder is hidden"
+                } else {
+                    "$hiddenInThisFolder duplicate copies in this folder are hidden"
+                },
+                color = TextSecondary,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+            )
         }
 
         LazyColumn(
@@ -445,8 +476,15 @@ private fun FoldersTab(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val hiddenHere = hiddenPerFolder[folder.path] ?: 0
                         Text(
-                            text = if (folder.totalSongs == 1) "1 song" else "${folder.totalSongs} songs",
+                            text = buildString {
+                                append(if (folder.totalSongs == 1) "1 song" else "${folder.totalSongs} songs")
+                                if (hiddenHere > 0) {
+                                    append(" · ")
+                                    append(if (hiddenHere == 1) "1 copy hidden" else "$hiddenHere copies hidden")
+                                }
+                            },
                             color = TextSecondary,
                             fontSize = 12.sp,
                         )

@@ -1,6 +1,7 @@
 package com.saged.nagham.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -23,6 +24,7 @@ class LibraryStore(private val context: Context) {
         val favourites = stringSetPreferencesKey("favourite_song_ids")
         val playlist = stringPreferencesKey("playlist_song_ids")
         val sortOrder = stringPreferencesKey("sort_order")
+        val hideDuplicates = booleanPreferencesKey("hide_duplicates")
     }
 
     val favourites: Flow<Set<Long>> = context.libraryDataStore.data.map { preferences ->
@@ -38,6 +40,17 @@ class LibraryStore(private val context: Context) {
     /** The order the song list is shown in, remembered between launches. */
     val sortOrder: Flow<SortOrder> = context.libraryDataStore.data.map { preferences ->
         SortOrder.fromName(preferences[Keys.sortOrder])
+    }
+
+    /** On by default: one copy of a song is what most people want to see. */
+    val hideDuplicates: Flow<Boolean> = context.libraryDataStore.data.map { preferences ->
+        preferences[Keys.hideDuplicates] ?: true
+    }
+
+    suspend fun setHideDuplicates(hide: Boolean) {
+        context.libraryDataStore.edit { preferences ->
+            preferences[Keys.hideDuplicates] = hide
+        }
     }
 
     suspend fun setSortOrder(order: SortOrder) {

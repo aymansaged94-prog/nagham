@@ -44,6 +44,8 @@ class MusicRepository(private val context: Context) {
             add(MediaStore.Audio.Media.DURATION)
             add(MediaStore.Audio.Media.YEAR)
             add(MediaStore.Audio.Media.DATE_ADDED)
+            add(MediaStore.Audio.Media.SIZE)
+            add(MediaStore.Audio.Media.DISPLAY_NAME)
             if (hasRelativePath) {
                 add(MediaStore.Audio.Media.RELATIVE_PATH)
             } else {
@@ -75,6 +77,8 @@ class MusicRepository(private val context: Context) {
                 val durationColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                 val yearColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
                 val dateAddedColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
+                val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+                val nameColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
                 val pathColumn = cursor.getColumnIndex(
                     if (hasRelativePath) MediaStore.Audio.Media.RELATIVE_PATH else MediaStore.Audio.Media.DATA,
                 )
@@ -105,6 +109,8 @@ class MusicRepository(private val context: Context) {
                         year = cursor.getInt(yearColumn),
                         folder = folder,
                         dateAddedSeconds = cursor.getLong(dateAddedColumn),
+                        sizeBytes = cursor.getLong(sizeColumn),
+                        fileName = cursor.getString(nameColumn).orEmpty(),
                     )
                 }
             }

@@ -22,6 +22,10 @@ data class Song(
     val folder: String,
     /** When the file was added, in seconds since 1970. Used by the "recent" sort. */
     val dateAddedSeconds: Long,
+    /** Size on disk, used to decide which copy of a duplicate to keep. */
+    val sizeBytes: Long,
+    /** The file name with its extension, used when a file has no tags at all. */
+    val fileName: String,
 ) {
     val artistOrUnknown: String get() = artist.ifBlank { "Unknown artist" }
     val albumOrUnknown: String get() = album.ifBlank { "Unknown album" }

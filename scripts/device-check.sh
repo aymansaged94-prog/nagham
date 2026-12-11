@@ -39,5 +39,8 @@ adb shell mkdir -p /sdcard/Music
 adb push sample-music/. /sdcard/Music/
 python3 scripts/capture.py
 
+echo "=== Duplicates: the same song in three places ==="
+python3 scripts/duplicates-test.py
+
 echo "=== Large library: a few thousand tracks ==="
 python3 scripts/large-library-test.py

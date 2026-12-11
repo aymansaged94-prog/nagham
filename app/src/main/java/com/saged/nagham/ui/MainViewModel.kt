@@ -1,9 +1,12 @@
 package com.saged.nagham.ui
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.saged.nagham.NaghamApplication
+import com.saged.nagham.data.DedupeResult
+import com.saged.nagham.data.Duplicates
 import com.saged.nagham.data.FolderNode
 import com.saged.nagham.data.FolderTree
 import com.saged.nagham.data.LibraryStore
@@ -13,6 +16,7 @@ import com.saged.nagham.data.SortOrder
 import com.saged.nagham.playback.PlayerState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -50,13 +54,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val sortOrder: StateFlow<SortOrder> =
         store.sortOrder.stateIn(viewModelScope, SharingStarted.Eagerly, SortOrder.NAME)
 
-    val sortedSongs: StateFlow<List<Song>> = combine(_songs, sortOrder) { songs, order ->
+    val hideDuplicates: StateFlow<Boolean> =
+        store.hideDuplicates.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    /** The library with duplicate copies merged, computed off the main thread. */
+    private val deduped: Flow<DedupeResult> = combine(_songs, hideDuplicates) { songs, hide ->
+        withContext(Dispatchers.Default) {
+            Duplicates.resolve(songs, hide).also { result ->
+                Log.d(TAG, "Duplicates: ${result.visible.size} visible, ${result.hiddenCount} hidden (hide=$hide)")
+            }
+        }
+    }
+
+    val visibleSongs: StateFlow<List<Song>> = deduped
+        .map { it.visible }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val hiddenDuplicateCount: StateFlow<Int> = deduped
+        .map { it.hiddenCount }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    val hiddenPerFolder: StateFlow<Map<String, Int>> = deduped
+        .map { result -> withContext(Dispatchers.Default) { Duplicates.hiddenPerFolder(result.hidden) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    val sortedSongs: StateFlow<List<Song>> = combine(visibleSongs, sortOrder) { songs, order ->
         songs to order
     }.map { (songs, order) ->
         withContext(Dispatchers.Default) { sortSongs(songs, order) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val albums: StateFlow<List<AlbumGroup>> = _songs.map { songs ->
+    val albums: StateFlow<List<AlbumGroup>> = visibleSongs.map { songs ->
         withContext(Dispatchers.Default) {
             songs.groupBy { it.albumId }
                 .map { (albumId, list) ->
@@ -71,7 +99,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val artists: StateFlow<List<ArtistGroup>> = _songs.map { songs ->
+    val artists: StateFlow<List<ArtistGroup>> = visibleSongs.map { songs ->
         withContext(Dispatchers.Default) {
             songs.groupBy { it.artistOrUnknown }
                 .map { (name, list) -> ArtistGroup(name, list.sortedBy { it.title.lowercase() }) }
@@ -79,7 +107,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val folderTree: StateFlow<FolderNode> = _songs.map { songs ->
+    val folderTree: StateFlow<FolderNode> = visibleSongs.map { songs ->
         withContext(Dispatchers.Default) { FolderTree.build(songs) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, EMPTY_FOLDER)
 
@@ -124,6 +152,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _isLoading.value = true
             _songs.value = repository.loadSongs()
             _isLoading.value = false
+        }
+    }
+
+    fun setHideDuplicates(hide: Boolean) {
+        viewModelScope.launch {
+            store.setHideDuplicates(hide)
+            _messages.tryEmit(if (hide) "Duplicates hidden" else "Showing every copy")
         }
     }
 
@@ -182,6 +217,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun cycleRepeat() = playerManager.cycleRepeat()
 
     private companion object {
+        const val TAG = "Nagham"
         val EMPTY_FOLDER = FolderNode(name = "", path = "", totalSongs = 0, folders = emptyList(), songs = emptyList())
 
         fun sortSongs(songs: List<Song>, order: SortOrder): List<Song> = when (order) {

@@ -79,6 +79,9 @@ fun NaghamApp(viewModel: MainViewModel) {
     val artists by viewModel.artists.collectAsStateWithLifecycle()
     val folderTree by viewModel.folderTree.collectAsStateWithLifecycle()
     val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
+    val hideDuplicates by viewModel.hideDuplicates.collectAsStateWithLifecycle()
+    val hiddenDuplicateCount by viewModel.hiddenDuplicateCount.collectAsStateWithLifecycle()
+    val hiddenPerFolder by viewModel.hiddenPerFolder.collectAsStateWithLifecycle()
     val query by viewModel.query.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val sleepRemainingMs by viewModel.sleepRemainingMs.collectAsStateWithLifecycle()
@@ -144,6 +147,8 @@ fun NaghamApp(viewModel: MainViewModel) {
                     artists = artists,
                     folderTree = folderTree,
                     sortOrder = sortOrder,
+                    hiddenDuplicateCount = hiddenDuplicateCount,
+                    hiddenPerFolder = hiddenPerFolder,
                     favourites = favourites,
                     currentSongId = playerState.song?.id,
                     isLoading = isLoading,
@@ -186,12 +191,15 @@ fun NaghamApp(viewModel: MainViewModel) {
             }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
-                    songCount = songs.size,
-                    albumCount = songs.map { it.albumId }.distinct().size,
-                    artistCount = songs.map { it.artistOrUnknown }.distinct().size,
+                    songCount = sortedSongs.size,
+                    albumCount = albums.size,
+                    artistCount = artists.size,
                     favouriteCount = favourites.size,
+                    hiddenDuplicateCount = hiddenDuplicateCount,
+                    hideDuplicates = hideDuplicates,
                     isLoading = isLoading,
-                    onRescan = { viewModel.refresh() },
+                    onRescan = { viewModel.refresh(force = true) },
+                    onToggleDuplicates = { viewModel.setHideDuplicates(it) },
                 )
             }
             composable(Routes.PLAYER) {
