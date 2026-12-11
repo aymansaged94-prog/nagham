@@ -28,10 +28,13 @@ def log(message):
     print(message, flush=True)
 
 
-def count_media():
+def media_state():
+    """Rows in the media index, and how many of them have finished scanning."""
     out = adb("shell", "content", "query", "--uri", "content://media/external/audio/media",
-              "--projection", "_id")
-    return out.count("Row:")
+              "--projection", "duration")
+    rows = out.count("Row:")
+    pending = out.count("duration=NULL")
+    return rows, rows - pending
 
 
 def scan():
@@ -41,16 +44,18 @@ def scan():
         "-d", "file:///sdcard")
 
 
-def wait_for_media(expected, timeout=420):
+def wait_scanned(target, timeout=600):
+    """A row only becomes visible to other apps once the scanner has read its
+    metadata, so waiting for the row count alone is not enough."""
     deadline = time.time() + timeout
     while time.time() < deadline:
-        rows = count_media()
-        log(f"media rows={rows} (target {expected})")
-        if rows >= expected:
-            return True
+        rows, scanned = media_state()
+        log(f"media rows={rows} scanned={scanned}")
+        if scanned >= int(target * 0.9):
+            return scanned
         scan()
-        time.sleep(10)
-    return False
+        time.sleep(15)
+    return media_state()[1]
 
 
 def make_library():
@@ -74,29 +79,30 @@ def measure_load():
     start_output = adb("shell", "am", "start", "-W", "-n", f"{PKG}/.MainActivity")
     total_time = re.search(r"TotalTime: (\d+)", start_output)
     deadline = time.time() + 120
-    loaded_line = None
+    matches = []
     while time.time() < deadline:
         out = adb("logcat", "-d", "-s", "Nagham:D")
-        match = re.search(r"Loaded (\d+) songs in (\d+) ms", out)
-        if match:
-            loaded_line = match
+        matches = re.findall(r"Loaded (\d+) songs in (\d+) ms", out)
+        if matches:
             break
         time.sleep(2)
     elapsed = int((time.time() - started) * 1000)
-    if loaded_line:
-        log(f"MEASURE load: app reported {loaded_line.group(1)} songs, "
-            f"library read took {loaded_line.group(2)} ms")
+    if matches:
+        count, read_ms = matches[-1]
+        log(f"MEASURE load: app read {count} songs, library query took {read_ms} ms")
     else:
         log("MEASURE load: the app never logged a library read")
     if total_time:
         log(f"MEASURE cold start: am reported TotalTime {total_time.group(1)} ms")
-    log(f"MEASURE wall clock from launch to songs on screen: about {elapsed} ms")
+    log(f"MEASURE wall clock from launch to library on screen: about {elapsed} ms")
 
 
 def measure_scroll():
+    open_tab("Songs")
+    time.sleep(1)
     adb("shell", "dumpsys", "gfxinfo", PKG, "reset")
-    for _ in range(10):
-        adb("shell", "input", "swipe", "540", "1900", "540", "500", "180")
+    for _ in range(12):
+        adb("shell", "input", "swipe", "540", "1900", "540", "500", "150")
     time.sleep(2)
     output = adb("shell", "dumpsys", "gfxinfo", PKG)
     total = re.search(r"Total frames rendered: (\d+)", output)
@@ -105,7 +111,7 @@ def measure_scroll():
     p95 = re.search(r"95th percentile: (\d+)ms", output)
     p99 = re.search(r"99th percentile: (\d+)ms", output)
     if total:
-        log(f"MEASURE scroll: {total.group(1)} frames rendered")
+        log(f"MEASURE scroll: {total.group(1)} frames rendered during 12 swipes")
     if janky:
         log(f"MEASURE scroll: {janky.group(1)} janky frames ({janky.group(2)}%)")
     if p90 and p95 and p99:
@@ -142,8 +148,8 @@ def open_tab(label):
 def main():
     subprocess.run(["mkdir", "-p", OUT], check=True)
     make_library()
-    if not wait_for_media(TRACKS):
-        log("WARNING: MediaStore did not reach the target track count")
+    scanned = wait_scanned(TRACKS)
+    log(f"media index: {scanned} of {TRACKS} tracks finished scanning")
     adb("shell", "am", "force-stop", PKG)
     time.sleep(1)
     measure_load()
