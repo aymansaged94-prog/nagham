@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +33,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -71,6 +75,17 @@ fun NaghamApp(viewModel: MainViewModel) {
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
 
+    // Music can arrive while the app is open (a download finishing, a new file
+    // copied over). Re-reading the library on every return keeps the list honest.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) viewModel.refresh()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val openPlayer: () -> Unit = { navController.navigate(Routes.PLAYER) }
     val selectTab: (String) -> Unit = { route ->
         navController.navigate(route) {
@@ -109,11 +124,13 @@ fun NaghamApp(viewModel: MainViewModel) {
                     songs = songs,
                     favourites = favourites,
                     currentSongId = playerState.song?.id,
+                    isLoading = isLoading,
                     onPlay = { song, list ->
                         viewModel.play(song, list)
                         openPlayer()
                     },
                     onFavourite = { viewModel.toggleFavourite(it) },
+                    onRescan = { viewModel.refresh() },
                 )
             }
             composable(Routes.SEARCH) {

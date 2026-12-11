@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drive the installed app on an emulator and save screenshots."""
+"""Install the build on the emulator, wait for the media library, and screenshot every screen."""
 import re
 import subprocess
 import sys
@@ -8,30 +8,50 @@ import xml.etree.ElementTree as ET
 
 OUT = "screenshots"
 PKG = "com.saged.nagham"
+MUSIC_DIR = "/sdcard/Music"
 
 
-def adb(*args, capture=False):
-    cmd = ["adb"] + list(args)
-    if capture:
-        return subprocess.run(cmd, check=True, capture_output=True).stdout
-    subprocess.run(cmd, check=True)
-    return b""
+def sh(*args):
+    return subprocess.run(["adb"] + list(args), check=False, capture_output=True)
+
+
+def adb(*args, check=True):
+    result = subprocess.run(["adb"] + list(args), check=check, capture_output=True)
+    return result.stdout
+
+
+def log(message):
+    print(message, flush=True)
 
 
 def shot(name):
-    time.sleep(1.2)
+    time.sleep(1.5)
     with open(f"{OUT}/{name}.png", "wb") as fh:
-        fh.write(adb("exec-out", "screencap", "-p", capture=True))
-    print("saved", name)
+        fh.write(adb("exec-out", "screencap", "-p"))
+    log(f"saved {name}")
 
 
 def dump():
-    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
-    raw = adb("exec-out", "cat", "/sdcard/ui.xml", capture=True)
+    sh("shell", "uiautomator", "dump", "/sdcard/ui.xml")
+    raw = adb("exec-out", "cat", "/sdcard/ui.xml")
     return ET.fromstring(raw.decode("utf-8", "ignore"))
 
 
-def tap_text(text, index=0, timeout=20):
+def wait_for_text(text, timeout=25):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            for node in dump().iter("node"):
+                label = (node.get("text") or "") + "|" + (node.get("content-desc") or "")
+                if text in label:
+                    return True
+        except ET.ParseError:
+            pass
+        time.sleep(1)
+    return False
+
+
+def tap_text(text, index=0, timeout=25):
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
@@ -50,7 +70,47 @@ def tap_text(text, index=0, timeout=20):
             time.sleep(1.5)
             return True
         time.sleep(1)
-    print(f"could not find {text!r}", file=sys.stderr)
+    log(f"WARNING: could not tap {text!r}")
+    return False
+
+
+def ensure_app():
+    """Bring the app back to the front if something navigated away from it."""
+    focus = subprocess.run(
+        ["adb", "shell", "dumpsys", "window"], capture_output=True
+    ).stdout.decode("utf-8", "ignore")
+    if PKG not in focus:
+        log("app is not in front, relaunching")
+        adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+        time.sleep(4)
+
+
+def music_rows():
+    result = subprocess.run(
+        ["adb", "shell", "content", "query", "--uri", "content://media/external/audio/media",
+         "--projection", "title"],
+        capture_output=True,
+    ).stdout.decode("utf-8", "ignore")
+    return result.count("title=")
+
+
+def wait_for_media(timeout=90):
+    """MediaStore indexes pushed files on its own; give it time and nudge it."""
+    deadline = time.time() + timeout
+    attempt = 0
+    while time.time() < deadline:
+        rows = music_rows()
+        if rows > 0:
+            log(f"MediaStore sees {rows} tracks")
+            return True
+        attempt += 1
+        if attempt % 3 == 0:
+            sh("shell", "content", "call", "--uri", "content://media/", "--method",
+               "scan_volume", "--arg", "external_primary")
+            sh("shell", "am", "broadcast", "-a", "android.intent.action.MEDIA_MOUNTED",
+               "-d", "file:///sdcard")
+        time.sleep(4)
+    log("WARNING: MediaStore never saw the pushed tracks")
     return False
 
 
@@ -59,30 +119,44 @@ def main():
 
     adb("shell", "pm", "grant", PKG, "android.permission.READ_MEDIA_AUDIO")
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
+
+    wait_for_media()
+
     adb("shell", "am", "force-stop", PKG)
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
     time.sleep(6)
+
+    ensure_app()
     shot("01-library")
 
-    tap_text("Albums")
-    shot("02-albums")
+    if tap_text("Albums"):
+        shot("02-albums")
 
     tap_text("Songs")
-    tap_text("Midnight Drive")
-    shot("03-now-playing")
+    time.sleep(1)
 
-    tap_text("Play", index=0)
-    shot("04-now-playing-playing")
+    if tap_text("Midnight Drive"):
+        wait_for_text("NOW PLAYING", timeout=10)
+        shot("03-now-playing")
 
-    adb("shell", "input", "keyevent", "4")  # back
-    time.sleep(1.5)
+        tap_text("Play")
+        time.sleep(3)
+        shot("04-now-playing-playing")
+
+        # Back to the library, then check we really are back in the app.
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(2)
+        ensure_app()
 
     tap_text("Search")
-    shot("05-search-empty")
-    tap_text("Songs, artists, albums")
-    adb("shell", "input", "text", "Layla")
-    time.sleep(1.5)
-    shot("06-search-results")
+    shot("05-search")
+
+    if tap_text("Songs, artists, albums"):
+        adb("shell", "input", "text", "Layla")
+        time.sleep(2)
+        adb("shell", "input", "keyevent", "111")  # close the keyboard
+        time.sleep(1)
+        shot("06-search-results")
 
     tap_text("Liked")
     shot("07-liked")
@@ -90,7 +164,7 @@ def main():
     tap_text("Settings")
     shot("08-settings")
 
-    print("done")
+    log("done")
 
 
 if __name__ == "__main__":

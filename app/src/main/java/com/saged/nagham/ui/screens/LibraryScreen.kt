@@ -43,6 +43,7 @@ import com.saged.nagham.ui.components.EmptyState
 import com.saged.nagham.ui.components.PillTabs
 import com.saged.nagham.ui.components.ScreenHeader
 import com.saged.nagham.ui.components.SongRow
+import com.saged.nagham.ui.theme.Accent
 import com.saged.nagham.ui.theme.Surface1
 import com.saged.nagham.ui.theme.TextPrimary
 import com.saged.nagham.ui.theme.TextSecondary
@@ -68,8 +69,10 @@ fun LibraryScreen(
     songs: List<Song>,
     favourites: Set<Long>,
     currentSongId: Long?,
+    isLoading: Boolean,
     onPlay: (Song, List<Song>) -> Unit,
     onFavourite: (Long) -> Unit,
+    onRescan: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
@@ -112,8 +115,22 @@ fun LibraryScreen(
         if (songs.isEmpty()) {
             EmptyState(
                 title = "No songs found",
-                body = "Nagham reads the music the phone already knows about. If you just added files, pull down on this screen after a moment, or check that the phone's media scanner has seen them.",
+                body = "Nagham reads the music the phone already knows about. If you just added files, scan again in a moment.",
             )
+            Spacer(Modifier.height(4.dp))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = if (isLoading) "Scanning…" else "Scan again",
+                    color = Accent,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Surface1)
+                        .clickable(onClick = onRescan)
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                )
+            }
             return@Column
         }
 
@@ -178,7 +195,7 @@ private fun AlbumsTab(
                 Spacer(Modifier.height(10.dp))
                 Text(
                     text = album.title,
-                    color = if (isCurrent) com.saged.nagham.ui.theme.Accent else TextPrimary,
+                    color = if (isCurrent) Accent else TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -226,7 +243,7 @@ private fun ArtistsTab(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = artist.name,
-                        color = if (isCurrent) com.saged.nagham.ui.theme.Accent else TextPrimary,
+                        color = if (isCurrent) Accent else TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,

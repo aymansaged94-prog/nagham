@@ -94,10 +94,9 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             adb install -r apk/app-debug.apk
-            adb push sample-music /sdcard/Music
-            adb shell cmd media scan /sdcard/Music || true
-            adb shell am broadcast -a android.intent.action.MEDIA_MOUNTED -d file:///sdcard || true
-            sleep 5
+            adb shell mkdir -p /sdcard/Music
+            adb push sample-music/. /sdcard/Music/
+            adb shell ls -l /sdcard/Music
             python3 scripts/capture.py
 
       - name: Attach screenshots to the release
