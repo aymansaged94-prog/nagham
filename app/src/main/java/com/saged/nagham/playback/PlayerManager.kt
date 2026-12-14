@@ -8,7 +8,9 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.saged.nagham.data.PreferencesStore
 import com.saged.nagham.data.Song
+import com.saged.nagham.data.VolumeLevel
 import com.saged.nagham.data.albumArtUri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +31,8 @@ data class PlayerState(
     val durationMs: Long = 0L,
     val shuffle: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    /** True when the last item of the queue finished playing. */
+    val ended: Boolean = false,
 )
 
 /**
@@ -42,10 +46,12 @@ class PlayerManager(context: Context) {
 
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val preferencesStore = PreferencesStore(appContext)
 
     private var controller: MediaController? = null
     private var ticker: Job? = null
     private var sleepJob: Job? = null
+    private var volumeGain = VolumeLevel.NORMAL.gain
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
@@ -68,6 +74,17 @@ class PlayerManager(context: Context) {
         }
     }
 
+    init {
+        // The volume level chosen in Playback settings, kept live so a change is
+        // heard on the next sound rather than at the next launch.
+        scope.launch {
+            preferencesStore.playback.collect { preferences ->
+                volumeGain = preferences.volumeLevel.gain
+                controller?.volume = volumeGain
+            }
+        }
+    }
+
     fun connect() {
         if (controller != null) return
         val token = SessionToken(appContext, ComponentName(appContext, PlaybackService::class.java))
@@ -76,6 +93,7 @@ class PlayerManager(context: Context) {
             val built = runCatching { future.get() }.getOrNull() ?: return@addListener
             controller = built
             built.addListener(listener)
+            runCatching { built.volume = volumeGain }
             publish()
             startTicker()
         }, ContextCompat.getMainExecutor(appContext))
@@ -185,6 +203,7 @@ class PlayerManager(context: Context) {
             durationMs = if (playerDuration > 0L) playerDuration else (song?.durationMs ?: 0L),
             shuffle = player.shuffleModeEnabled,
             repeatMode = player.repeatMode,
+            ended = player.playbackState == Player.STATE_ENDED,
         )
     }
 
