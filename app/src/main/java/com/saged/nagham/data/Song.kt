@@ -34,6 +34,15 @@ data class Song(
     val folderName: String get() = folder.substringAfterLast('/').ifBlank { folder }
 }
 
+/**
+ * One song that was played, and when. Only the id is stored; the song itself is
+ * looked up in the current library so a deleted file never lingers on screen.
+ */
+data class RecentPlay(
+    val songId: Long,
+    val playedAtMs: Long,
+)
+
 /** How the song list is ordered. */
 enum class SortOrder {
     NAME,
@@ -59,3 +68,22 @@ fun formatDuration(durationMs: Long): String {
     val seconds = totalSeconds % 60
     return "%d:%02d".format(minutes, seconds)
 }
+
+/** "just now", "8 min ago", "3 h ago", "4 days ago": recent history in words. */
+fun formatTimeAgo(playedAtMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+    val minutes = ((nowMs - playedAtMs).coerceAtLeast(0L)) / 60_000L
+    val hours = minutes / 60L
+    val days = hours / 24L
+    return when {
+        minutes < 1L -> "just now"
+        minutes < 60L -> "$minutes min ago"
+        hours < 24L -> if (hours == 1L) "1 h ago" else "$hours h ago"
+        days == 1L -> "yesterday"
+        days < 7L -> "$days days ago"
+        weeks(days) == 1L -> "1 week ago"
+        days < 30L -> "${weeks(days)} weeks ago"
+        else -> "${days / 30L} months ago"
+    }
+}
+
+private fun weeks(days: Long): Long = days / 7L

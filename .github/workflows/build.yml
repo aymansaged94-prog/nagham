@@ -2,9 +2,12 @@ name: Build APK
 
 # Every push to main builds a signed APK, publishes it to a release, then installs
 # that exact downloaded file on an Android 16 emulator and captures screenshots.
+# Pull requests and branch builds compile and verify the signature, but never
+# publish a release or run the emulator: those belong to main.
 on:
   push:
-    branches: [ main ]
+    branches: [ main, nagham-home-redesign ]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -73,6 +76,7 @@ jobs:
           path: out/
 
       - name: Publish the release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.2.${{ github.run_number }}
@@ -91,6 +95,7 @@ jobs:
 
   device:
     needs: build
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

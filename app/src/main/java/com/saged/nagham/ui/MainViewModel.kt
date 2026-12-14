@@ -11,6 +11,7 @@ import com.saged.nagham.data.FolderNode
 import com.saged.nagham.data.FolderTree
 import com.saged.nagham.data.LibraryStore
 import com.saged.nagham.data.MusicRepository
+import com.saged.nagham.data.RecentPlay
 import com.saged.nagham.data.Song
 import com.saged.nagham.data.SortOrder
 import com.saged.nagham.playback.PlayerState
@@ -26,10 +27,17 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** A song that was played, with when it happened, resolved against the library. */
+data class PlayedSong(
+    val song: Song,
+    val playedAtMs: Long,
+)
 
 /**
  * Holds the library and the saved lists for the screens, and forwards player
@@ -133,14 +141,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ids.mapNotNull { byId[it] }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /**
+     * Recently played, stamped and resolved against the current library: a song
+     * that has since been deleted simply drops out of the list.
+     */
+    val recentPlays: StateFlow<List<PlayedSong>> =
+        combine(store.recentlyPlayed, visibleSongs) { plays, library ->
+            if (plays.isEmpty() || library.isEmpty()) {
+                emptyList()
+            } else {
+                val byId = library.associateBy { it.id }
+                plays.mapNotNull { play: RecentPlay ->
+                    byId[play.songId]?.let { song -> PlayedSong(song, play.playedAtMs) }
+                }
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     val playerState: StateFlow<PlayerState> = playerManager.state
     val sleepRemainingMs: StateFlow<Long?> = playerManager.sleepRemainingMs
+    val queue: StateFlow<List<Song>> = playerManager.queue
+    val queueIndex: StateFlow<Int> = playerManager.queueIndex
 
     /** Short confirmations for actions that would otherwise change nothing visible. */
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     private var lastRefreshAt = 0L
+
+    init {
+        // Any track that starts playing, whether it was picked here or advanced
+        // by the player in the background, is written into the recent list.
+        viewModelScope.launch {
+            playerManager.state
+                .map { it.song?.id }
+                .distinctUntilChanged()
+                .collect { songId ->
+                    if (songId != null) store.recordPlay(songId)
+                }
+        }
+    }
 
     fun refresh(force: Boolean = false) {
         val now = System.currentTimeMillis()
@@ -203,6 +242,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun playAll(from: List<Song>) {
         from.firstOrNull()?.let { playerManager.playSong(it, from) }
     }
+
+    /**
+     * The floating + on the home screen: the whole library, shuffled before it
+     * reaches the player so the first track is already a surprise.
+     */
+    fun playShuffled(from: List<Song>) {
+        if (from.isEmpty()) return
+        playerManager.playQueue(from.shuffled(), 0)
+    }
+
+    fun jumpToQueueIndex(index: Int) = playerManager.jumpTo(index)
 
     fun togglePlayPause() = playerManager.togglePlayPause()
 
