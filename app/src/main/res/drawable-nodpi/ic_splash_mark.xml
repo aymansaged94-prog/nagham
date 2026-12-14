@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The splash mark. It is a vector, so the 512 dp size below is only nominal: the
+  splash draws it at the size it needs and it stays sharp on every screen density
+  instead of being resampled from one bitmap.
+
+  Unlike the launcher foreground this carries its own navy disc, because the splash
+  puts the mark on a glow rather than on the icon background.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="512dp"
+    android:height="512dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#FF17232F"
+        android:pathData="M54,2 C82.72,2 106,25.28 106,54 C106,82.72 82.72,106 54,106 C25.28,106 2,82.72 2,54 C2,25.28 25.28,2 54,2 Z" />
+    <path
+        android:fillColor="#FF1F3348"
+        android:pathData="M54,10 C78.3,10 98,29.7 98,54 C98,78.3 78.3,98 54,98 C29.7,98 10,78.3 10,54 C10,29.7 29.7,10 54,10 Z" />
+
+    <path
+        android:fillColor="#3A2A5BB8"
+        android:pathData="M54,24 L79.98,69 L28.02,69 Z" />
+    <path
+        android:fillColor="#351E3F86"
+        android:pathData="M54,84 L79.98,39 L28.02,39 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF71CDFB"
+        android:strokeWidth="6"
+        android:strokeLineJoin="round"
+        android:pathData="M54,24 L79.98,69 L28.02,69 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FF3F7BE0"
+        android:strokeWidth="6"
+        android:strokeLineJoin="round"
+        android:pathData="M54,84 L79.98,39 L28.02,39 Z" />
+
+    <path
+        android:fillColor="#FF9BE9FF"
+        android:pathData="M49,71.5 C53.3,71.5 56.5,68.8 56.5,65.5 C56.5,62.2 53.3,60.5 49,60.5 C44.7,60.5 41.5,62.6 41.5,65.9 C41.5,69.2 44.7,71.5 49,71.5 Z" />
+    <path
+        android:fillColor="#FF9BE9FF"
+        android:pathData="M54.4,43 L57.6,43 L57.6,65 L54.4,65 Z" />
+    <path
+        android:fillColor="#FF9BE9FF"
+        android:pathData="M57.6,43 C57.6,41 59.1,40.1 60.9,41.1 C64.7,43.3 66.6,47.5 65.7,52.4 C63.9,48.1 61,45.2 57.6,44.2 Z" />
+</vector>

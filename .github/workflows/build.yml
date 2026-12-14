@@ -62,7 +62,7 @@ jobs:
         id: artefact
         run: |
           mkdir -p out
-          APK="nagham-${{ github.run_number }}.apk"
+          APK="nova-${{ github.run_number }}.apk"
           cp app/build/outputs/apk/release/app-release.apk "out/$APK"
           ( cd out && sha256sum "$APK" | tee "$APK.sha256" )
           ( cd out && zip -q "$APK.zip" "$APK" )
@@ -80,17 +80,17 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v0.2.${{ github.run_number }}
-          name: Nagham v0.2.${{ github.run_number }}
+          name: Nova v0.2.${{ github.run_number }}
           body: |
-            Nagham, the music player. Signed release build for Android 8 and newer.
+            Nova, the music player. Signed release build for Android 8 and newer.
 
-            Download `nagham-${{ github.run_number }}.apk` below and open it on the phone.
-            If the browser refuses the download, use `nagham-${{ github.run_number }}.apk.zip`
-            and unzip it first. `nagham-${{ github.run_number }}.apk.sha256` holds the checksum.
+            Download `nova-${{ github.run_number }}.apk` below and open it on the phone.
+            If the browser refuses the download, use `nova-${{ github.run_number }}.apk.zip`
+            and unzip it first. `nova-${{ github.run_number }}.apk.sha256` holds the checksum.
           files: |
-            out/nagham-${{ github.run_number }}.apk
-            out/nagham-${{ github.run_number }}.apk.sha256
-            out/nagham-${{ github.run_number }}.apk.zip
+            out/nova-${{ github.run_number }}.apk
+            out/nova-${{ github.run_number }}.apk.sha256
+            out/nova-${{ github.run_number }}.apk.zip
           fail_on_unmatched_files: true
 
   device:

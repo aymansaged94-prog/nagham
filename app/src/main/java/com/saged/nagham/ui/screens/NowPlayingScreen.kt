@@ -1,41 +1,34 @@
 package com.saged.nagham.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,15 +41,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.media3.common.Player
+import com.saged.nagham.data.Similar
+import com.saged.nagham.data.Song
 import com.saged.nagham.data.formatDuration
 import com.saged.nagham.playback.PlayerState
-import com.saged.nagham.ui.components.AlbumArt
+import com.saged.nagham.ui.LyricsUiState
+import com.saged.nagham.ui.components.BoardBackdrop
+import com.saged.nagham.ui.components.CarouselCard
+import com.saged.nagham.ui.components.DisplayTitle
+import com.saged.nagham.ui.components.GlowArtwork
+import com.saged.nagham.ui.components.MicroLabel
+import com.saged.nagham.ui.components.NovaGlyph
+import com.saged.nagham.ui.components.NovaIcon
+import com.saged.nagham.ui.components.RoundIconAction
+import com.saged.nagham.ui.components.SectionHeader
+import com.saged.nagham.ui.components.SeekRow
+import com.saged.nagham.ui.components.TrackRow
+import com.saged.nagham.ui.components.TransportRow
 import com.saged.nagham.ui.theme.Accent
 import com.saged.nagham.ui.theme.Ink
 import com.saged.nagham.ui.theme.Surface2
@@ -64,14 +71,18 @@ import com.saged.nagham.ui.theme.TextPrimary
 import com.saged.nagham.ui.theme.TextSecondary
 
 /**
- * Full screen player: artwork, title, a seek bar that follows the music, and the
- * controls you expect. Everything here only sends commands; the service owns the
- * actual playback.
+ * The full player: artwork at the top under a gradient, the title in the display
+ * serif, a real seek bar, the transport row, and then the extra material the boards
+ * ask for underneath: the artist's top songs, similar tracks, and the playlist.
  */
 @Composable
 fun NowPlayingScreen(
     state: PlayerState,
     isFavourite: Boolean,
+    library: List<Song>,
+    playlistSongs: List<Song>,
+    lyricsState: LyricsUiState,
+    sleepRemainingMs: Long?,
     onClose: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
@@ -80,72 +91,99 @@ fun NowPlayingScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleFavourite: () -> Unit,
-    onAddToPlaylist: () -> Unit,
-    sleepRemainingMs: Long?,
+    onOpenEqualizer: () -> Unit,
+    onOpenQueue: () -> Unit,
+    onOpenLyrics: () -> Unit,
     onStartSleepTimer: (Int) -> Unit,
     onCancelSleepTimer: () -> Unit,
+    onPlaySong: (Song, List<Song>) -> Unit,
+    onOpenArtist: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val song = state.song
-    var showTimerDialog by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var timerDialog by remember { mutableStateOf(false) }
 
-    if (showTimerDialog) {
+    if (timerDialog) {
         SleepTimerDialog(
-            isRunning = sleepRemainingMs != null,
-            onDismiss = { showTimerDialog = false },
+            running = sleepRemainingMs != null,
+            onDismiss = { timerDialog = false },
             onPick = { minutes ->
-                showTimerDialog = false
+                timerDialog = false
                 onStartSleepTimer(minutes)
             },
-            onCancelTimer = {
-                showTimerDialog = false
+            onStop = {
+                timerDialog = false
                 onCancelSleepTimer()
             },
         )
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF1B1130), Color(0xFF120C22), Ink),
-                ),
-            ),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .navigationBarsPadding()
-                .padding(horizontal = 24.dp),
-        ) {
+    Box(modifier = modifier.fillMaxSize().background(Ink)) {
+        BoardBackdrop(Modifier.fillMaxSize(), strength = 1.35f, topBias = 0.18f)
+
+        Column(Modifier.fillMaxSize()) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, top = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Close", tint = TextPrimary)
-                }
-                Text(
-                    text = "NOW PLAYING",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
+                RoundIconAction(
+                    icon = Icons.Rounded.KeyboardArrowDown,
+                    description = "Close the player",
+                    onClick = onClose,
                 )
-                IconButton(onClick = { showTimerDialog = true }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Timer,
-                        contentDescription = "Sleep timer",
-                        tint = if (sleepRemainingMs != null) Accent else TextSecondary,
-                    )
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    MicroLabel(text = "now playing")
                 }
-                IconButton(onClick = onToggleFavourite, enabled = song != null) {
-                    Icon(
-                        imageVector = if (isFavourite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = "Favourite",
-                        tint = if (isFavourite) Accent else TextSecondary,
-                    )
+
+                if (sleepRemainingMs != null) {
+                    Row(
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(Accent.copy(alpha = 0.18f))
+                            .clickable { timerDialog = true }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(text = formatCountdown(sleepRemainingMs), color = Accent, fontSize = 11.sp)
+                    }
+                }
+
+                Box {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable { menuOpen = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        NovaIcon(glyph = NovaGlyph.MORE, modifier = Modifier.size(20.dp), tint = TextPrimary)
+                    }
+                    DropdownMenu(
+                        expanded = menuOpen,
+                        onDismissRequest = { menuOpen = false },
+                        modifier = Modifier.background(Surface2),
+                    ) {
+                        MenuItem("Equaliser") { menuOpen = false; onOpenEqualizer() }
+                        MenuItem("Sleep timer") { menuOpen = false; timerDialog = true }
+                        MenuItem("Queue") { menuOpen = false; onOpenQueue() }
+                        MenuItem("Share") {
+                            menuOpen = false
+                            song?.let { current ->
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, current.title + " · " + current.artistOrUnknown)
+                                }
+                                runCatching {
+                                    context.startActivity(Intent.createChooser(intent, "Share this track"))
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -155,217 +193,238 @@ fun NowPlayingScreen(
                         text = "Nothing playing yet.\nPick a song from your library.",
                         color = TextSecondary,
                         textAlign = TextAlign.Center,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                     )
                 }
                 return@Column
             }
 
-            Spacer(Modifier.height(20.dp))
-            AlbumArt(
-                song = song,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f),
-                shape = RoundedCornerShape(28.dp),
-                sizePx = 900,
-            )
-            Spacer(Modifier.height(28.dp))
-
-            Text(
-                text = song.title,
-                color = TextPrimary,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "${song.artistOrUnknown} · ${song.albumOrUnknown}",
-                color = TextSecondary,
-                fontSize = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            Spacer(Modifier.height(20.dp))
-            SeekBar(
-                positionMs = state.positionMs,
-                durationMs = state.durationMs,
-                onSeek = onSeek,
-            )
-            Spacer(Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onToggleShuffle) {
-                    Icon(
-                        Icons.Rounded.Shuffle,
-                        contentDescription = "Shuffle",
-                        tint = if (state.shuffle) Accent else TextSecondary,
-                    )
-                }
-                IconButton(onClick = onPrevious, modifier = Modifier.size(56.dp)) {
-                    Icon(
-                        Icons.Rounded.SkipPrevious,
-                        contentDescription = "Previous",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(38.dp),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .clip(CircleShape)
-                        .background(Accent)
-                        .clickable(onClick = onTogglePlay),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pause" else "Play",
-                        tint = Color.White,
-                        modifier = Modifier.size(40.dp),
-                    )
-                }
-                IconButton(onClick = onNext, modifier = Modifier.size(56.dp)) {
-                    Icon(
-                        Icons.Rounded.SkipNext,
-                        contentDescription = "Next",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(38.dp),
-                    )
-                }
-                IconButton(onClick = onCycleRepeat) {
-                    Icon(
-                        imageVector = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                        contentDescription = "Repeat",
-                        tint = if (state.repeatMode == Player.REPEAT_MODE_OFF) TextSecondary else Accent,
-                    )
-                }
+            val topSongs = remember(song.id, library) {
+                Similar.topSongs(song.artistOrUnknown, library, limit = 5)
+            }
+            val similar = remember(song.id, library) {
+                Similar.similarSongs(song, library, limit = 6)
             }
 
-            Spacer(Modifier.weight(1f))
-
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 20.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 26.dp),
             ) {
-                Text(
-                    text = when (state.repeatMode) {
-                        Player.REPEAT_MODE_OFF -> "Repeat off"
-                        Player.REPEAT_MODE_ALL -> "Repeat all"
-                        else -> "Repeat one"
-                    },
-                    color = TextSecondary,
-                    fontSize = 12.sp,
-                )
-                if (sleepRemainingMs != null) {
-                    Spacer(Modifier.size(12.dp))
-                    Text(
-                        text = "Sleep ${formatCountdown(sleepRemainingMs)}",
-                        color = Accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Accent.copy(alpha = 0.18f))
-                            .clickable { showTimerDialog = true }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-                Spacer(Modifier.size(18.dp))
-                Icon(
-                    Icons.Rounded.Add,
-                    contentDescription = "Add to playlist",
-                    tint = TextSecondary,
+                Box(
                     modifier = Modifier
-                        .size(22.dp)
-                        .clickable(onClick = onAddToPlaylist),
-                )
-                Spacer(Modifier.size(8.dp))
-                Text(text = "Playlist", color = TextSecondary, fontSize = 12.sp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 22.dp, vertical = 8.dp),
+                ) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                        GlowArtwork(
+                            song = song,
+                            modifier = Modifier.fillMaxSize(),
+                            corner = 24.dp,
+                            sizePx = 900,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(12.dp),
+                        ) {
+                            RoundIconAction(
+                                icon = Icons.Rounded.Favorite,
+                                description = "Favourite",
+                                onClick = onToggleFavourite,
+                                selected = isFavourite,
+                                tint = if (isFavourite) Accent else TextPrimary,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .height(96.dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, Ink.copy(alpha = 0.82f)),
+                                    ),
+                                ),
+                        )
+                    }
+                }
+
+                Column(Modifier.padding(horizontal = 24.dp)) {
+                    Spacer(Modifier.height(10.dp))
+                    DisplayTitle(text = song.title, size = 26.sp, maxLines = 2)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "${song.artistOrUnknown} · Album · ${song.albumOrUnknown}",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+                                .clickable(onClick = onOpenLyrics)
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(text = "Lyrics", color = TextPrimary, fontSize = 12.sp)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = when (lyricsState) {
+                                is LyricsUiState.Ready -> "timed"
+                                is LyricsUiState.Missing -> "none found"
+                                else -> "looking…"
+                            },
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                        )
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+                    SeekRow(
+                        positionMs = state.positionMs,
+                        durationMs = state.durationMs,
+                        onSeek = onSeek,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    TransportRow(
+                        state = state,
+                        onTogglePlay = onTogglePlay,
+                        onNext = onNext,
+                        onPrevious = onPrevious,
+                        onToggleShuffle = onToggleShuffle,
+                        onCycleRepeat = onCycleRepeat,
+                    )
+                    Spacer(Modifier.height(28.dp))
+                }
+
+                if (topSongs.isNotEmpty()) {
+                    SectionHeader(
+                        title = "Top songs",
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        action = "See all",
+                        onAction = { onOpenArtist(song.artistOrUnknown) },
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Column(Modifier.padding(horizontal = 14.dp)) {
+                        topSongs.forEach { track ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.weight(1f)) {
+                                    TrackRow(
+                                        song = track,
+                                        isCurrent = track.id == song.id,
+                                        onClick = { onPlaySong(track, topSongs) },
+                                    )
+                                }
+                                Text(
+                                    text = formatDuration(track.durationMs),
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(end = 12.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (similar.isNotEmpty()) {
+                    Spacer(Modifier.height(22.dp))
+                    SectionHeader(
+                        title = "Similar songs",
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Column(Modifier.padding(horizontal = 14.dp)) {
+                        similar.forEachIndexed { index, track ->
+                            val last = index == similar.lastIndex
+                            TrackRow(
+                                song = track,
+                                isCurrent = track.id == song.id,
+                                showPlay = last,
+                                onClick = { onPlaySong(track, similar) },
+                            )
+                        }
+                    }
+                }
+
+                if (playlistSongs.isNotEmpty()) {
+                    Spacer(Modifier.height(22.dp))
+                    SectionHeader(
+                        title = "More featuring playlist",
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(items = playlistSongs.take(10), key = { it.id }) { track ->
+                            CarouselCard(
+                                song = track,
+                                title = track.title,
+                                subtitle = track.artistOrUnknown,
+                                size = 104.dp,
+                                onClick = { onPlaySong(track, playlistSongs) },
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SeekBar(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
-    // While the finger is down the slider follows the finger, not the player.
-    var dragValue by remember { mutableStateOf<Float?>(null) }
-    val duration = durationMs.coerceAtLeast(1L)
-    val position = (dragValue ?: positionMs.toFloat()).coerceIn(0f, duration.toFloat())
-
-    Column {
-        Slider(
-            value = position,
-            onValueChange = { dragValue = it },
-            onValueChangeFinished = {
-                dragValue?.let { onSeek(it.toLong()) }
-                dragValue = null
-            },
-            valueRange = 0f..duration.toFloat(),
-            colors = SliderDefaults.colors(
-                thumbColor = Accent,
-                activeTrackColor = Accent,
-                inactiveTrackColor = Surface2,
-            ),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(text = formatDuration(position.toLong()), color = TextSecondary, fontSize = 11.sp)
-            Text(text = formatDuration(durationMs), color = TextSecondary, fontSize = 11.sp)
-        }
-    }
+private fun MenuItem(label: String, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text = label, color = TextPrimary, fontSize = 14.sp) },
+        onClick = onClick,
+    )
 }
 
-/** mm:ss, or h:mm:ss past an hour. */
 private fun formatCountdown(millis: Long): String {
     val totalSeconds = (millis / 1000).coerceAtLeast(0)
     val hours = totalSeconds / 3600
     val minutes = (totalSeconds % 3600) / 60
     val seconds = totalSeconds % 60
-    return if (hours > 0) {
-        "%d:%02d:%02d".format(hours, minutes, seconds)
-    } else {
-        "%d:%02d".format(minutes, seconds)
-    }
+    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%d:%02d".format(minutes, seconds)
 }
 
 @Composable
 private fun SleepTimerDialog(
-    isRunning: Boolean,
+    running: Boolean,
     onDismiss: () -> Unit,
     onPick: (Int) -> Unit,
-    onCancelTimer: () -> Unit,
+    onStop: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Surface2,
-        title = { Text("Sleep timer", color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold) },
+        title = { Text("Sleep timer", color = TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
         text = {
             Column {
                 Text(
                     text = "Music stops on its own after the time you pick.",
                     color = TextSecondary,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
                 listOf(5, 15, 30, 45, 60).forEach { minutes ->
                     Text(
                         text = "$minutes minutes",
                         color = TextPrimary,
-                        fontSize = 15.sp,
+                        fontSize = 14.sp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
@@ -376,8 +435,8 @@ private fun SleepTimerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = if (isRunning) onCancelTimer else onDismiss) {
-                Text(if (isRunning) "Turn it off" else "Cancel", color = Accent)
+            TextButton(onClick = if (running) onStop else onDismiss) {
+                Text(if (running) "Turn it off" else "Cancel", color = Accent)
             }
         },
     )

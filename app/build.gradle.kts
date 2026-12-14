@@ -11,11 +11,13 @@ android {
     compileSdk = 36
 
     defaultConfig {
+        // The package id stays com.saged.nagham after the rename to Nova, so a new
+        // build installs over the old one instead of sitting beside it as a second app.
         applicationId = "com.saged.nagham"
         minSdk = 26
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.4.2"
+        versionCode = 7
+        versionName = "0.5.0"
 
         // The app has no native code of its own. The few libraries that ship .so
         // files bring every ABI, so this stays a single universal APK.
@@ -106,6 +108,11 @@ dependencies {
     implementation("androidx.media3:media3-session:1.10.1")
 
     implementation("androidx.datastore:datastore-preferences:1.2.1")
+
+    // The home screen widget. Glance draws the widget with RemoteViews underneath,
+    // so it survives the app process being killed, and it needs minSdk 23, which
+    // this app is well past.
+    implementation("androidx.glance:glance-appwidget:1.1.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling:$composeUi")
 }
