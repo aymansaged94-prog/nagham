@@ -2,39 +2,70 @@ package com.saged.nagham.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
-/** Big, quiet type. Fewer sizes, used consistently. */
+/**
+ * Big serif headlines, small sans labels, the way the design boards set the
+ * type: the serif carries the greeting, the titles and the wordmark, and
+ * everything functional is a tight sans with generous letter spacing.
+ */
 val NaghamTypography = Typography(
-    headlineLarge = TextStyle(
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
+    displaySmall = TextStyle(
+        fontFamily = NaghamFonts.serif,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.6).sp,
+        letterSpacing = (-0.5).sp,
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = NaghamFonts.serif,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.4).sp,
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = NaghamFonts.serif,
+        fontSize = 25.sp,
+        lineHeight = 31.sp,
+        fontWeight = FontWeight.Bold,
     ),
     titleLarge = TextStyle(
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontFamily = NaghamFonts.serif,
+        fontSize = 21.sp,
+        lineHeight = 27.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     titleMedium = TextStyle(
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     bodyMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
         fontSize = 14.sp,
         lineHeight = 20.sp,
     ),
     bodySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
         fontSize = 12.sp,
         lineHeight = 16.sp,
     ),
+    labelMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.3.sp,
+    ),
     labelSmall = TextStyle(
-        fontSize = 11.sp,
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 10.sp,
         lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = 1.4.sp,
+        letterSpacing = 1.6.sp,
     ),
 )

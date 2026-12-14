@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Nagham</string>
+    <!-- The name the phone shows. The package id stays com.saged.nagham on purpose. -->
+    <string name="app_name">Nova</string>
+    <string name="widget_name">Nova player</string>
+    <string name="widget_description">What is playing now, with play, next and previous.</string>
+    <string name="default_notification_channel_name">Nova playback</string>
 </resources>

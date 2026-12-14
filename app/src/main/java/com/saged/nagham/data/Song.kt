@@ -6,8 +6,8 @@ import android.net.Uri
 /**
  * One audio file found on the device.
  *
- * Everything here comes from the system media database (MediaStore), so we never
- * have to read the files themselves.
+ * Everything here comes from the system media database (MediaStore) or from the
+ * genre tables it keeps beside it, so we never have to read the files themselves.
  */
 data class Song(
     val id: Long,
@@ -26,12 +26,32 @@ data class Song(
     val sizeBytes: Long,
     /** The file name with its extension, used when a file has no tags at all. */
     val fileName: String,
+    /** Every genre this file is filed under, joined with "; ". Empty when none. */
+    val genre: String = "",
+    /** Album artist, where the phone exposes it (Android 11 and newer). */
+    val albumArtist: String = "",
 ) {
     val artistOrUnknown: String get() = artist.ifBlank { "Unknown artist" }
     val albumOrUnknown: String get() = album.ifBlank { "Unknown album" }
 
     /** The last part of the folder path, for display. */
     val folderName: String get() = folder.substringAfterLast('/').ifBlank { folder }
+
+    /** Album artist when the tag exists, otherwise whoever is credited on the track. */
+    val albumArtistOrUnknown: String get() = albumArtist.ifBlank { artistOrUnknown }
+
+    /** The genres as separate names, dropping the empty ones. */
+    val genres: List<String>
+        get() = genre.split(';')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.equals("<unknown>", ignoreCase = true) }
+
+    /** The first genre, or a bucket for files that carry no genre tag at all. */
+    val genreOrUnknown: String get() = genres.firstOrNull() ?: UNKNOWN_GENRE
+
+    companion object {
+        const val UNKNOWN_GENRE = "Unknown genre"
+    }
 }
 
 /**
