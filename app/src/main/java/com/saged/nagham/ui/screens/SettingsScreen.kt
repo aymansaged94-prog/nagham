@@ -47,6 +47,12 @@ fun SettingsScreen(
     onOpenLibrary: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val equalizerSubtitle = when {
+        !equalizerAttached -> "Five bands, presets and bass boost; start a song to hear it"
+        equalizerEnabled -> "On, with a preset and bands you can drag"
+        else -> "Off"
+    }
+
     Box(modifier = modifier.fillMaxSize().background(Ink)) {
         BoardBackdrop(Modifier.fillMaxSize(), strength = 1.0f, topBias = 0.18f)
 
@@ -76,11 +82,7 @@ fun SettingsScreen(
             ) {
                 SettingRow(
                     title = "Equaliser",
-                    subtitle = when {
-                        !equalizerAttached -> "Five bands, presets and bass boost; start a song to hear it"
-                        equalizerEnabled -> "On, with a preset and bands you can drag"
-                        else -> "Off",
-                    },
+                    subtitle = equalizerSubtitle,
                     value = if (equalizerEnabled) "On" else "Off",
                     onClick = onOpenEqualizer,
                 )

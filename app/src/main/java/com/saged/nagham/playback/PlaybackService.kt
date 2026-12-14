@@ -70,7 +70,6 @@ class PlaybackService : MediaSessionService() {
             setMediaNotificationProvider(
                 DefaultMediaNotificationProvider(this).apply {
                     setSmallIcon(R.drawable.ic_notification)
-                    setChannelName(R.string.default_notification_channel_name)
                 },
             )
         }.onFailure { Log.d(TAG, "Could not set the notification provider: ${it.message}") }
