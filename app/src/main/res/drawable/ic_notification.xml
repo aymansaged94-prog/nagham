@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notification's small icon: a plain note silhouette. The launcher artwork is
+     far too detailed to read at the 24 dp the shade gives it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,3 v10.55 c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4 s1.79,4 4,4 4,-1.79 4,-4 V7 h4 V3 h-6 z" />
+</vector>

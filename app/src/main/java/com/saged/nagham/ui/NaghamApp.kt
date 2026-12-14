@@ -1,10 +1,9 @@
 package com.saged.nagham.ui
 
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,18 +31,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,12 +54,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -73,34 +71,46 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.saged.nagham.data.Song
 import com.saged.nagham.ui.components.AlbumArt
-import com.saged.nagham.ui.components.GlassSurface
-import com.saged.nagham.ui.components.MiniPlayer
+import com.saged.nagham.ui.components.MiniPlayerBar
 import com.saged.nagham.ui.components.NaghamMotion
 import com.saged.nagham.ui.components.motionMs
 import com.saged.nagham.ui.components.rememberReducedMotion
+import com.saged.nagham.ui.screens.EqualizerScreen
 import com.saged.nagham.ui.screens.FavouritesScreen
+import com.saged.nagham.ui.screens.GenreDetailScreen
+import com.saged.nagham.ui.screens.GenresScreen
 import com.saged.nagham.ui.screens.HistoryScreen
 import com.saged.nagham.ui.screens.HomeScreen
 import com.saged.nagham.ui.screens.LibraryScreen
+import com.saged.nagham.ui.screens.LyricsScreen
 import com.saged.nagham.ui.screens.NowPlayingScreen
+import com.saged.nagham.ui.screens.PlaybackSettingsScreen
+import com.saged.nagham.ui.screens.ProfileScreen
 import com.saged.nagham.ui.screens.QueueScreen
 import com.saged.nagham.ui.screens.SearchScreen
 import com.saged.nagham.ui.screens.SettingsScreen
 import com.saged.nagham.ui.theme.Accent
 import com.saged.nagham.ui.theme.Ink
+import com.saged.nagham.ui.theme.TextPrimary
 import com.saged.nagham.ui.theme.TextSecondary
 import kotlin.math.roundToInt
 
 /** Screen names, in one place so the navigation code stays readable. */
 object Routes {
     const val HOME = "home"
-    const val LIBRARY = "library"
     const val SEARCH = "search"
-    const val FAVOURITES = "favourites"
+    const val LIBRARY = "library"
+    const val PROFILE = "profile"
     const val SETTINGS = "settings"
     const val PLAYER = "player"
     const val QUEUE = "queue"
-    const val HISTORY = "history"
+    const val LYRICS = "lyrics"
+    const val EQUALIZER = "equalizer"
+    const val PLAYBACK = "playback"
+    const val GENRES = "genres"
+    const val GENRE = "genre/{genre}"
+
+    fun genre(name: String): String = "genre/" + Uri.encode(name)
 }
 
 private data class TabItem(val route: String, val label: String, val icon: ImageVector)
@@ -108,7 +118,7 @@ private data class TabItem(val route: String, val label: String, val icon: Image
 /** A cover that is flying from a card into the player. */
 private data class ArtworkMorph(val song: Song, val from: Rect)
 
-/** The profile shown at the top of Home until Settings can edit it. */
+/** The profile shown at the top of Home until accounts exist. */
 private const val DEFAULT_NAME = "Ayman"
 private const val DEFAULT_HANDLE = "@aymansaged94"
 
@@ -122,6 +132,7 @@ fun NaghamApp(viewModel: MainViewModel) {
     val sortedSongs by viewModel.sortedSongs.collectAsStateWithLifecycle()
     val albums by viewModel.albums.collectAsStateWithLifecycle()
     val artists by viewModel.artists.collectAsStateWithLifecycle()
+    val genres by viewModel.genres.collectAsStateWithLifecycle()
     val folderTree by viewModel.folderTree.collectAsStateWithLifecycle()
     val sortOrder by viewModel.sortOrder.collectAsStateWithLifecycle()
     val hideDuplicates by viewModel.hideDuplicates.collectAsStateWithLifecycle()
@@ -137,8 +148,14 @@ fun NaghamApp(viewModel: MainViewModel) {
     val recentPlays by viewModel.recentPlays.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     val queueIndex by viewModel.queueIndex.collectAsStateWithLifecycle()
+    val equalizer by viewModel.equalizer.collectAsStateWithLifecycle()
+    val playbackPreferences by viewModel.playbackPreferences.collectAsStateWithLifecycle()
+    val lyricsState by viewModel.lyrics.collectAsStateWithLifecycle()
+    val customerId by viewModel.customerId.collectAsStateWithLifecycle()
 
     var morph by remember { mutableStateOf<ArtworkMorph?>(null) }
+
+    LaunchedEffect(Unit) { viewModel.ensureCustomerId() }
 
     // Music can arrive while the app is open (a download finishing, a new file
     // copied over). Re-reading the library on every return keeps the list honest.
@@ -169,7 +186,14 @@ fun NaghamApp(viewModel: MainViewModel) {
         }
     }
 
-    val showChrome = currentRoute != Routes.PLAYER && currentRoute != Routes.QUEUE
+    val tabRoutes = setOf(
+        Routes.HOME,
+        Routes.SEARCH,
+        Routes.LIBRARY,
+        Routes.PROFILE,
+        Routes.SETTINGS,
+    )
+    val showChrome = currentRoute == null || currentRoute in tabRoutes
     val motion = motionMs(NaghamMotion.BASE, reduceMotion)
     val quick = motionMs(NaghamMotion.FAST, reduceMotion)
 
@@ -188,18 +212,13 @@ fun NaghamApp(viewModel: MainViewModel) {
                             enter = slideInVertically(tween(motion)) { height -> height } + fadeIn(tween(motion)),
                             exit = slideOutVertically(tween(quick)) { height -> height } + fadeOut(tween(quick)),
                         ) {
-                            MiniPlayer(
+                            MiniPlayerBar(
                                 state = playerState,
                                 onOpen = openPlayer,
                                 onTogglePlay = { viewModel.togglePlayPause() },
-                                onNext = { viewModel.next() },
                             )
                         }
-                        BottomBar(
-                            currentRoute = currentRoute,
-                            reduceMotion = reduceMotion,
-                            onSelect = selectTab,
-                        )
+                        NovaBottomBar(currentRoute = currentRoute, onSelect = selectTab)
                     }
                 }
             },
@@ -216,12 +235,8 @@ fun NaghamApp(viewModel: MainViewModel) {
                         slideInHorizontally(tween(motion)) { width -> width / 8 } + fadeIn(tween(motion))
                     }
                 },
-                exitTransition = {
-                    fadeOut(tween(quick))
-                },
-                popEnterTransition = {
-                    fadeIn(tween(quick))
-                },
+                exitTransition = { fadeOut(tween(quick)) },
+                popEnterTransition = { fadeIn(tween(quick)) },
                 popExitTransition = {
                     slideOutHorizontally(tween(motion)) { width -> width / 8 } + fadeOut(tween(motion))
                 },
@@ -230,24 +245,25 @@ fun NaghamApp(viewModel: MainViewModel) {
                     HomeScreen(
                         displayName = DEFAULT_NAME,
                         handle = DEFAULT_HANDLE,
-                        recentPlays = recentPlays,
                         songs = sortedSongs,
+                        albums = albums,
+                        artists = artists,
+                        recentPlays = recentPlays,
                         favourites = favourites,
                         playerState = playerState,
-                        onOpenQueue = { navController.navigate(Routes.QUEUE) },
-                        onOpenSearch = { navController.navigate(Routes.SEARCH) },
                         onOpenSettings = { selectTab(Routes.SETTINGS) },
-                        onOpenHistory = { selectTab(Routes.HISTORY) },
-                        onOpenFavourites = { selectTab(Routes.FAVOURITES) },
-                        onOpenNowPlaying = openPlayer,
-                        onPlay = { song, list, bounds ->
-                            if (bounds != null) morph = ArtworkMorph(song, bounds)
+                        onPlay = { song, list, ->
                             viewModel.play(song, list)
-                            navController.navigate(Routes.PLAYER)
+                            openPlayer()
                         },
+                        onOpenArtist = { selectTab(Routes.LIBRARY) },
+                        onOpenLibrary = { selectTab(Routes.LIBRARY) },
+                        onOpenFavourites = { navController.navigate(Routes.FAVOURITES) },
+                        onOpenRecent = { navController.navigate(Routes.HISTORY) },
+                        onPlayPauseCurrent = { viewModel.togglePlayPause() },
                         onShuffleAll = {
                             viewModel.playShuffled(sortedSongs)
-                            navController.navigate(Routes.PLAYER)
+                            openPlayer()
                         },
                     )
                 }
@@ -256,6 +272,7 @@ fun NaghamApp(viewModel: MainViewModel) {
                         songs = sortedSongs,
                         albums = albums,
                         artists = artists,
+                        genres = genres,
                         folderTree = folderTree,
                         sortOrder = sortOrder,
                         hiddenDuplicateCount = hiddenDuplicateCount,
@@ -270,6 +287,7 @@ fun NaghamApp(viewModel: MainViewModel) {
                         onFavourite = { viewModel.toggleFavourite(it) },
                         onSortOrder = { viewModel.setSortOrder(it) },
                         onRescan = { viewModel.refresh(force = true) },
+                        onOpenGenre = { name -> navController.navigate(Routes.genre(name)) },
                     )
                 }
                 composable(Routes.SEARCH) {
@@ -284,6 +302,36 @@ fun NaghamApp(viewModel: MainViewModel) {
                             openPlayer()
                         },
                         onFavourite = { viewModel.toggleFavourite(it) },
+                    )
+                }
+                composable(Routes.PROFILE) {
+                    ProfileScreen(
+                        displayName = DEFAULT_NAME,
+                        handle = DEFAULT_HANDLE,
+                        customerId = customerId,
+                        songCount = sortedSongs.size,
+                        albumCount = albums.size,
+                        artistCount = artists.size,
+                        onOpenPlayback = { navController.navigate(Routes.PLAYBACK) },
+                        onOpenSettings = { selectTab(Routes.SETTINGS) },
+                    )
+                }
+                composable(Routes.SETTINGS) {
+                    SettingsScreen(
+                        songCount = sortedSongs.size,
+                        albumCount = albums.size,
+                        artistCount = artists.size,
+                        favouriteCount = favourites.size,
+                        hiddenDuplicateCount = hiddenDuplicateCount,
+                        hideDuplicates = hideDuplicates,
+                        isLoading = isLoading,
+                        equalizerEnabled = equalizer.enabled,
+                        equalizerAttached = equalizer.attached,
+                        onRescan = { viewModel.refresh(force = true) },
+                        onToggleDuplicates = { viewModel.setHideDuplicates(it) },
+                        onOpenEqualizer = { navController.navigate(Routes.EQUALIZER) },
+                        onOpenPlayback = { navController.navigate(Routes.PLAYBACK) },
+                        onOpenLibrary = { selectTab(Routes.LIBRARY) },
                     )
                 }
                 composable(Routes.FAVOURITES) {
@@ -323,23 +371,66 @@ fun NaghamApp(viewModel: MainViewModel) {
                         onToggleShuffle = { viewModel.toggleShuffle() },
                     )
                 }
-                composable(Routes.SETTINGS) {
-                    SettingsScreen(
-                        songCount = sortedSongs.size,
-                        albumCount = albums.size,
-                        artistCount = artists.size,
-                        favouriteCount = favourites.size,
-                        hiddenDuplicateCount = hiddenDuplicateCount,
-                        hideDuplicates = hideDuplicates,
-                        isLoading = isLoading,
-                        onRescan = { viewModel.refresh(force = true) },
-                        onToggleDuplicates = { viewModel.setHideDuplicates(it) },
+                composable(Routes.GENRES) {
+                    GenresScreen(
+                        genres = genres,
+                        onBack = { navController.popBackStack() },
+                        onOpenGenre = { name -> navController.navigate(Routes.genre(name)) },
+                    )
+                }
+                composable(Routes.GENRE) { entry ->
+                    val name = Uri.decode(entry.arguments?.getString("genre").orEmpty())
+                    val songs = genres.firstOrNull { it.name == name }?.songs.orEmpty()
+                    GenreDetailScreen(
+                        genre = name,
+                        songs = songs,
+                        currentSongId = playerState.song?.id,
+                        onBack = { navController.popBackStack() },
+                        onPlay = { song, list ->
+                            viewModel.play(song, list)
+                            openPlayer()
+                        },
+                    )
+                }
+                composable(Routes.EQUALIZER) {
+                    EqualizerScreen(
+                        state = equalizer,
+                        onBack = { navController.popBackStack() },
+                        onEnabled = { viewModel.setEqualizerEnabled(it) },
+                        onPreset = { viewModel.setEqualizerPreset(it) },
+                        onBand = { band, level -> viewModel.setEqualizerBand(band, level) },
+                        onBassBoost = { viewModel.setBassBoost(it) },
+                    )
+                }
+                composable(Routes.PLAYBACK) {
+                    PlaybackSettingsScreen(
+                        preferences = playbackPreferences,
+                        onBack = { navController.popBackStack() },
+                        onOfflineMode = { viewModel.setOfflineMode(it) },
+                        onGapless = { viewModel.setGapless(it) },
+                        onAutoplay = { viewModel.setAutoplay(it) },
+                        onHideUnplayable = { viewModel.setHideUnplayable(it) },
+                        onNormalize = { viewModel.setNormalizeVolume(it) },
+                        onVolumeLevel = { viewModel.setVolumeLevel(it) },
+                    )
+                }
+                composable(Routes.LYRICS) {
+                    LyricsScreen(
+                        state = playerState,
+                        lyricsState = lyricsState,
+                        onBack = { navController.popBackStack() },
+                        onTogglePlay = { viewModel.togglePlayPause() },
+                        onOpenPlayer = { navController.popBackStack() },
                     )
                 }
                 composable(Routes.PLAYER) {
                     NowPlayingScreen(
                         state = playerState,
                         isFavourite = playerState.song?.let { favourites.contains(it.id) } == true,
+                        library = sortedSongs,
+                        playlistSongs = playlist,
+                        lyricsState = lyricsState,
+                        sleepRemainingMs = sleepRemainingMs,
                         onClose = { navController.popBackStack() },
                         onTogglePlay = { viewModel.togglePlayPause() },
                         onNext = { viewModel.next() },
@@ -348,10 +439,13 @@ fun NaghamApp(viewModel: MainViewModel) {
                         onToggleShuffle = { viewModel.toggleShuffle() },
                         onCycleRepeat = { viewModel.cycleRepeat() },
                         onToggleFavourite = { playerState.song?.let { viewModel.toggleFavourite(it.id) } },
-                        onAddToPlaylist = { playerState.song?.let { viewModel.addToPlaylist(it.id) } },
-                        sleepRemainingMs = sleepRemainingMs,
+                        onOpenEqualizer = { navController.navigate(Routes.EQUALIZER) },
+                        onOpenQueue = { navController.navigate(Routes.QUEUE) },
+                        onOpenLyrics = { navController.navigate(Routes.LYRICS) },
                         onStartSleepTimer = { viewModel.startSleepTimer(it) },
                         onCancelSleepTimer = { viewModel.cancelSleepTimer() },
+                        onPlaySong = { song, list -> viewModel.play(song, list) },
+                        onOpenArtist = { selectTab(Routes.LIBRARY) },
                     )
                 }
             }
@@ -369,11 +463,59 @@ fun NaghamApp(viewModel: MainViewModel) {
 }
 
 /**
+ * The five tabs, with the dot under the active one doing the work instead of a
+ * filled pill: quieter, and it leaves the bar looking like part of the background.
+ */
+@Composable
+private fun NovaBottomBar(currentRoute: String?, onSelect: (String) -> Unit) {
+    val tabs = listOf(
+        TabItem(Routes.HOME, "Home", Icons.Rounded.Home),
+        TabItem(Routes.SEARCH, "Search", Icons.Rounded.Search),
+        TabItem(Routes.LIBRARY, "Library", Icons.Rounded.LibraryMusic),
+        TabItem(Routes.PROFILE, "Profile", Icons.Rounded.Person),
+        TabItem(Routes.SETTINGS, "Settings", Icons.Rounded.Settings),
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Ink.copy(alpha = 0.94f))
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+    ) {
+        tabs.forEach { tab ->
+            val selected = currentRoute == tab.route
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onSelect(tab.route) }
+                    .padding(vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    imageVector = tab.icon,
+                    contentDescription = tab.label,
+                    tint = if (selected) TextPrimary else TextSecondary,
+                    modifier = Modifier.size(21.dp),
+                )
+                Spacer(Modifier.height(5.dp))
+                Box(
+                    Modifier
+                        .size(width = if (selected) 16.dp else 4.dp, height = 3.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) Accent else Color.Transparent),
+                )
+            }
+        }
+    }
+}
+
+/**
  * The cover flying from the card it was tapped on into the player.
  *
- * A dark curtain hides the player underneath while it travels, then fades as
- * the cover lands on the player's own artwork, which sits exactly where this
- * animation ends, so the hand-over is invisible at the last frame.
+ * A dark curtain hides the player underneath while it travels, then fades as the
+ * cover lands on the player's own artwork, which sits exactly where this animation
+ * ends, so the hand-over is invisible at the last frame.
  */
 @Composable
 private fun ArtworkMorphOverlay(
@@ -389,8 +531,8 @@ private fun ArtworkMorphOverlay(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val widthPx = with(density) { maxWidth.toPx() }
         val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val topPx = with(density) { (topInset + 68.dp).toPx() }
-        val sidePx = with(density) { 24.dp.toPx() }
+        val topPx = with(density) { (topInset + 96.dp).toPx() }
+        val sidePx = with(density) { 22.dp.toPx() }
         val side = (widthPx - sidePx * 2f).coerceAtLeast(1f)
         val target = Rect(sidePx, topPx, sidePx + side, topPx + side)
 
@@ -408,11 +550,7 @@ private fun ArtworkMorphOverlay(
         )
         val curtain = ((p - 0.5f) / 0.5f).coerceIn(0f, 1f)
 
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Ink.copy(alpha = 1f - curtain)),
-        )
+        Box(Modifier.fillMaxSize().background(Ink.copy(alpha = 1f - curtain)))
         Box(
             modifier = Modifier
                 .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
@@ -424,77 +562,9 @@ private fun ArtworkMorphOverlay(
             AlbumArt(
                 song = song,
                 modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(lerp(26f, 28f, p).dp),
+                shape = RoundedCornerShape(lerp(22f, 24f, p).dp),
                 sizePx = 900,
             )
-        }
-    }
-}
-
-@Composable
-private fun BottomBar(currentRoute: String?, reduceMotion: Boolean, onSelect: (String) -> Unit) {
-    val tabs = listOf(
-        TabItem(Routes.HOME, "Home", Icons.Rounded.Home),
-        TabItem(Routes.LIBRARY, "Library", Icons.Rounded.LibraryMusic),
-        TabItem(Routes.PLAYER, "Playing", Icons.Rounded.PlayArrow),
-        TabItem(Routes.HISTORY, "History", Icons.Rounded.History),
-        TabItem(Routes.SETTINGS, "Profile", Icons.Rounded.Person),
-    )
-    val duration = motionMs(NaghamMotion.BASE, reduceMotion)
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        GlassSurface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(26.dp),
-            blurRadius = 22.dp,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEach { tab ->
-                    val selected = currentRoute == tab.route
-                    val glow by animateFloatAsState(
-                        targetValue = if (selected) 1f else 0f,
-                        animationSpec = tween(duration),
-                        label = "tabGlow",
-                    )
-                    val tint by animateColorAsState(
-                        targetValue = if (selected) Accent else TextSecondary,
-                        animationSpec = tween(duration),
-                        label = "tabTint",
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Accent.copy(alpha = 0.16f * glow))
-                            .clickable { onSelect(tab.route) }
-                            .padding(vertical = 7.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = tint,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = tab.label,
-                            color = tint,
-                            fontSize = 10.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                    }
-                }
-            }
         }
     }
 }
