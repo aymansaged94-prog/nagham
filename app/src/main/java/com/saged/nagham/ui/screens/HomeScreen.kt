@@ -1,6 +1,7 @@
 package com.saged.nagham.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,18 +12,26 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saged.nagham.data.Song
@@ -40,7 +49,9 @@ import com.saged.nagham.ui.components.RoundFab
 import com.saged.nagham.ui.components.RoundIconAction
 import com.saged.nagham.ui.components.SectionHeader
 import com.saged.nagham.ui.components.TrackRow
+import com.saged.nagham.ui.theme.Accent
 import com.saged.nagham.ui.theme.Ink
+import com.saged.nagham.ui.theme.Magenta
 import com.saged.nagham.ui.theme.TextSecondary
 import java.util.Calendar
 
@@ -77,8 +88,8 @@ fun HomeScreen(
         }
     }
 
-    // The portraits are the artists this phone actually plays most: counted from
-    // the recent list, and topped up from the library when there is not enough of it.
+    // The portraits are the artists this phone plays most, counted from the recent
+    // list and topped up from the library when there is not enough of it.
     val portraitArtists = remember(recentPlays, artists) {
         val counts = LinkedHashMap<String, Int>()
         recentPlays.forEach { played ->
@@ -92,7 +103,7 @@ fun HomeScreen(
         (mostPlayed + artists.map { it.name }).distinct().take(8)
     }
 
-    val nowPlayingAlbumId = playerState.song?.albumId
+    val nowPlaying = playerState.song
     val topAlbum = remember(songs) { songs.groupBy { it.albumId }.maxByOrNull { it.value.size } }
     val folderSong = remember(songs) { songs.firstOrNull { it.folder.isNotBlank() } }
 
@@ -106,9 +117,7 @@ fun HomeScreen(
                 .padding(bottom = 28.dp),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 16.dp, top = 18.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -117,7 +126,7 @@ fun HomeScreen(
                     DisplayTitle(
                         text = displayName,
                         size = 15.sp,
-                        weight = androidx.compose.ui.text.font.FontWeight.Normal,
+                        weight = FontWeight.Normal,
                         color = TextSecondary,
                         maxLines = 1,
                     )
@@ -140,11 +149,7 @@ fun HomeScreen(
                         val cover = remember(name, songs) {
                             songs.firstOrNull { it.artistOrUnknown == name }
                         }
-                        ArtistAvatar(
-                            name = name,
-                            song = cover,
-                            onClick = { onOpenArtist(name) },
-                        )
+                        ArtistAvatar(name = name, song = cover, onClick = { onOpenArtist(name) })
                     }
                 }
                 Spacer(Modifier.height(22.dp))
@@ -163,7 +168,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 items(items = albums.take(12), key = { it.id }) { album ->
-                    val isCurrent = album.id == nowPlayingAlbumId
+                    val isCurrent = album.id == nowPlaying?.albumId
                     CarouselCard(
                         song = album.songs.first(),
                         title = album.title,
@@ -175,14 +180,16 @@ fun HomeScreen(
                         overlay = {
                             if (isCurrent) {
                                 RoundFab(
-                                    icon = if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    icon = if (playerState.isPlaying) {
+                                        Icons.Rounded.Pause
+                                    } else {
+                                        Icons.Rounded.PlayArrow
+                                    },
                                     description = if (playerState.isPlaying) "Pause" else "Play",
                                     onClick = onPlayPauseCurrent,
                                     size = 40.dp,
                                     iconSize = 20.dp,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(10.dp),
+                                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
                                 )
                             }
                         },
@@ -191,10 +198,7 @@ fun HomeScreen(
             }
 
             Spacer(Modifier.height(26.dp))
-            SectionHeader(
-                title = "Your shelves",
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
+            SectionHeader(title = "Your shelves", modifier = Modifier.padding(horizontal = 20.dp))
             Spacer(Modifier.height(12.dp))
 
             Column(
@@ -261,7 +265,7 @@ fun HomeScreen(
                     recentPlays.take(4).forEach { played ->
                         TrackRow(
                             song = played.song,
-                            isCurrent = played.song.id == playerState.song?.id,
+                            isCurrent = played.song.id == nowPlaying?.id,
                             onClick = { onPlay(played.song, recentPlays.map { it.song }) },
                         )
                     }
@@ -269,68 +273,32 @@ fun HomeScreen(
             }
 
             if (songs.isNotEmpty()) {
-                Spacer(Modifier.height(18.dp))
-                Row(
+                Spacer(Modifier.height(20.dp))
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .background(
-                            androidx.compose.ui.graphics.Brush.linearGradient(
-                                listOf(
-                                    com.saged.nagham.ui.theme.Accent,
-                                    com.saged.nagham.ui.theme.Magenta.copy(alpha = 0.9f),
-                                ),
-                            ),
-                            androidx.compose.foundation.shape.RoundedCornerShape(50),
-                        )
+                        .clip(RoundedCornerShape(50))
+                        .background(Brush.linearGradient(listOf(Accent, Magenta.copy(alpha = 0.9f))))
+                        .clickable(onClick = onShuffleAll)
                         .padding(vertical = 14.dp),
-                    horizontalArrangement = Arrangement.Center,
+                    contentAlignment = Alignment.Center,
                 ) {
-                    androidx.compose.material3.Text(
+                    Text(
                         text = "Shuffle ${songs.size} songs",
-                        color = androidx.compose.ui.graphics.Color.White,
+                        color = Color.White,
                         fontSize = 13.sp,
-                        modifier = Modifier
-                            .padding(horizontal = 18.dp)
-                            .clickableShim(onShuffleAll),
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                androidx.compose.material3.Text(
+                Spacer(Modifier.height(10.dp))
+                Text(
                     text = handle,
                     color = TextSecondary,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(horizontal = 20.dp),
                 )
             }
-
-            if (playerState.song != null) {
-                Spacer(Modifier.height(18.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AlbumArt(
-                        song = playerState.song,
-                        modifier = Modifier.height(40.dp).fillMaxWidth(0.12f),
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-                        sizePx = 160,
-                    )
-                    Spacer(Modifier.height(0.dp))
-                    androidx.compose.material3.Text(
-                        text = "Playing now: ${playerState.song.title}",
-                        color = TextSecondary,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(start = 10.dp),
-                    )
-                }
-            }
         }
     }
 }
-
-/** Small helper: only the text inside the pill starts playback. */
-private fun Modifier.clickableShim(onClick: () -> Unit): Modifier =
-    this.then(androidx.compose.foundation.clickable(onClick = onClick))
