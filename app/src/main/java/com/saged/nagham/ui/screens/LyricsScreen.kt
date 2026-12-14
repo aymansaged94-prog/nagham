@@ -31,7 +31,6 @@ import com.saged.nagham.ui.components.DisplayTitle
 import com.saged.nagham.ui.components.MicroLabel
 import com.saged.nagham.ui.components.MiniPlayerBar
 import com.saged.nagham.ui.components.RoundIconAction
-import com.saged.nagham.ui.theme.Accent
 import com.saged.nagham.ui.theme.Ink
 import com.saged.nagham.ui.theme.TextPrimary
 import com.saged.nagham.ui.theme.TextSecondary
@@ -55,8 +54,8 @@ fun LyricsScreen(
     val song = state.song
 
     val activeIndex = remember(lyricsState, state.positionMs) {
-        when (lyricsState) {
-            is LyricsUiState.Ready -> lyricsState.lyrics.activeLine(state.positionMs)
+        when (val current = lyricsState) {
+            is LyricsUiState.Ready -> current.lyrics.activeLine(state.positionMs)
             else -> -1
         }
     }
@@ -95,27 +94,22 @@ fun LyricsScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(0.dp).fillMaxWidth(0f))
-                Box(Modifier.height(40.dp).fillMaxWidth(0.001f))
+                Box(Modifier.height(40.dp).padding(start = 40.dp))
             }
 
             when (lyricsState) {
-                is LyricsUiState.Loading, LyricsUiState.Idle -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                LyricsUiState.Loading, LyricsUiState.Idle -> {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Text(text = "Looking for the words…", color = TextSecondary, fontSize = 13.sp)
                     }
                 }
 
                 is LyricsUiState.Missing -> {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             DisplayTitle(text = "No lyrics for this song", size = 20.sp, maxLines = 2)
                             Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = lyricsState.message,
-                                color = TextSecondary,
-                                fontSize = 12.sp,
-                            )
+                            Text(text = lyricsState.message, color = TextSecondary, fontSize = 12.sp)
                         }
                     }
                 }

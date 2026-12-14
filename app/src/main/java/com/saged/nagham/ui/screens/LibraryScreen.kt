@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -30,8 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -56,6 +55,7 @@ import com.saged.nagham.data.SortOrder
 import com.saged.nagham.data.findPath
 import com.saged.nagham.ui.AlbumGroup
 import com.saged.nagham.ui.ArtistGroup
+import com.saged.nagham.ui.GenreGroup
 import com.saged.nagham.ui.components.AlbumArt
 import com.saged.nagham.ui.components.EmptyState
 import com.saged.nagham.ui.components.LocalArtworkEnabled
@@ -71,10 +71,11 @@ import kotlinx.coroutines.launch
 private const val SONGS_TAB = 0
 private const val ALBUMS_TAB = 1
 private const val ARTISTS_TAB = 2
-private const val FOLDERS_TAB = 3
+private const val GENRES_TAB = 3
+private const val FOLDERS_TAB = 4
 
 /**
- * The home screen: every song on the phone, by song, album, artist or folder.
+ * The library: every song on the phone, by song, album, artist, genre or folder.
  * Tapping anything starts playback from that list.
  */
 @Composable
@@ -82,6 +83,7 @@ fun LibraryScreen(
     songs: List<Song>,
     albums: List<AlbumGroup>,
     artists: List<ArtistGroup>,
+    genres: List<GenreGroup>,
     folderTree: FolderNode,
     sortOrder: SortOrder,
     hiddenDuplicateCount: Int,
@@ -93,6 +95,7 @@ fun LibraryScreen(
     onFavourite: (Long) -> Unit,
     onSortOrder: (SortOrder) -> Unit,
     onRescan: () -> Unit,
+    onOpenGenre: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var tab by rememberSaveable { mutableIntStateOf(SONGS_TAB) }
@@ -119,7 +122,7 @@ fun LibraryScreen(
             )
         }
         PillTabs(
-            labels = listOf("Songs", "Albums", "Artists", "Folders"),
+            labels = listOf("Songs", "Albums", "Artists", "Genres", "Folders"),
             selectedIndex = tab,
             onSelect = { tab = it },
         )
@@ -128,7 +131,7 @@ fun LibraryScreen(
         if (songs.isEmpty()) {
             EmptyState(
                 title = "No songs found",
-                body = "Nagham reads the music the phone already knows about. If you just added files, scan again in a moment.",
+                body = "Nova reads the music the phone already knows about. If you just added files, scan again in a moment.",
             )
             Spacer(Modifier.height(4.dp))
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -151,6 +154,7 @@ fun LibraryScreen(
             SONGS_TAB -> SongsTab(songs, sortOrder, favourites, currentSongId, onPlay, onFavourite, onSortOrder)
             ALBUMS_TAB -> AlbumsTab(albums, currentSongId, onPlay)
             ARTISTS_TAB -> ArtistsTab(artists, currentSongId, onPlay)
+            GENRES_TAB -> GenresTab(genres, onOpenGenre)
             else -> FoldersTab(folderTree, hiddenPerFolder, favourites, currentSongId, onPlay, onFavourite)
         }
     }
@@ -192,7 +196,6 @@ private fun SongsTab(
                 }
             }
 
-            // A letter strip only makes sense when the list is in name order.
             if (sortOrder == SortOrder.NAME && songs.size > 30) {
                 AlphabetStrip(
                     modifier = Modifier
@@ -308,9 +311,7 @@ private fun AlbumsTab(
             Column(modifier = Modifier.clickable { onPlay(album.songs.first(), album.songs) }) {
                 AlbumArt(
                     song = album.songs.first(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f),
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
                     shape = RoundedCornerShape(22.dp),
                     sizePx = 420,
                 )
@@ -382,10 +383,63 @@ private fun ArtistsTab(
     }
 }
 
-/**
- * Folder browsing, built from file paths rather than tags. It opens the root of
- * storage and walks down, so a song called "01" with no artist still has a home.
- */
+@Composable
+private fun GenresTab(genres: List<GenreGroup>, onOpenGenre: (String) -> Unit) {
+    if (genres.isEmpty()) {
+        EmptyState(
+            title = "No genres yet",
+            body = "Nova reads genre tags from the phone's media index. A file without one is " +
+                "filed under Unknown genre.",
+        )
+        return
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items(items = genres, key = { it.name }) { genre ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { onOpenGenre(genre.name) }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Surface1),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.LibraryMusic,
+                        contentDescription = null,
+                        tint = Accent,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = genre.name,
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (genre.songs.size == 1) "1 song" else "${genre.songs.size} songs",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun FoldersTab(
     folderTree: FolderNode,
