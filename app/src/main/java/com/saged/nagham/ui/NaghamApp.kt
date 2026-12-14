@@ -109,6 +109,8 @@ object Routes {
     const val PLAYBACK = "playback"
     const val GENRES = "genres"
     const val GENRE = "genre/{genre}"
+    const val FAVOURITES = "favourites"
+    const val HISTORY = "history"
 
     fun genre(name: String): String = "genre/" + Uri.encode(name)
 }
@@ -252,7 +254,7 @@ fun NaghamApp(viewModel: MainViewModel) {
                         favourites = favourites,
                         playerState = playerState,
                         onOpenSettings = { selectTab(Routes.SETTINGS) },
-                        onPlay = { song, list, ->
+                        onPlay = { song, list ->
                             viewModel.play(song, list)
                             openPlayer()
                         },
@@ -512,10 +514,6 @@ private fun NovaBottomBar(currentRoute: String?, onSelect: (String) -> Unit) {
 
 /**
  * The cover flying from the card it was tapped on into the player.
- *
- * A dark curtain hides the player underneath while it travels, then fades as the
- * cover lands on the player's own artwork, which sits exactly where this animation
- * ends, so the hand-over is invisible at the last frame.
  */
 @Composable
 private fun ArtworkMorphOverlay(

@@ -24,8 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -46,8 +47,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.saged.nagham.data.Song
 import com.saged.nagham.data.Similar
+import com.saged.nagham.data.Song
 import com.saged.nagham.data.formatDuration
 import com.saged.nagham.playback.PlayerState
 import com.saged.nagham.ui.LyricsUiState
@@ -175,7 +176,7 @@ fun NowPlayingScreen(
                             song?.let { current ->
                                 val intent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, "${current.title} · ${current.artistOrUnknown}")
+                                    putExtra(Intent.EXTRA_TEXT, current.title + " · " + current.artistOrUnknown)
                                 }
                                 runCatching {
                                     context.startActivity(Intent.createChooser(intent, "Share this track"))
@@ -229,7 +230,7 @@ fun NowPlayingScreen(
                                 .padding(12.dp),
                         ) {
                             RoundIconAction(
-                                icon = androidx.compose.material.icons.Icons.Rounded.Favorite,
+                                icon = Icons.Rounded.Favorite,
                                 description = "Favourite",
                                 onClick = onToggleFavourite,
                                 selected = isFavourite,
@@ -242,7 +243,7 @@ fun NowPlayingScreen(
                                 .fillMaxWidth()
                                 .height(96.dp)
                                 .background(
-                                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                                    Brush.verticalGradient(
                                         listOf(Color.Transparent, Ink.copy(alpha = 0.82f)),
                                     ),
                                 ),
