@@ -1,40 +1,33 @@
 package com.saged.nagham.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saged.nagham.BuildConfig
-import com.saged.nagham.ui.components.ScreenHeader
-import com.saged.nagham.ui.theme.Accent
-import com.saged.nagham.ui.theme.Surface1
-import com.saged.nagham.ui.theme.Surface2
-import com.saged.nagham.ui.theme.TextPrimary
+import com.saged.nagham.ui.components.BoardBackdrop
+import com.saged.nagham.ui.components.DisplayTitle
+import com.saged.nagham.ui.components.MicroLabel
+import com.saged.nagham.ui.components.SettingRow
+import com.saged.nagham.ui.components.SwitchRow
+import com.saged.nagham.ui.theme.Ink
 import com.saged.nagham.ui.theme.TextSecondary
 
 /**
- * Small settings screen: library facts, a rescan button, and an honest list of
- * what this first version does not do yet.
+ * Settings: the library facts, the switches that change how the app opens, and a
+ * plain list of what this build still does not do.
  */
 @Composable
 fun SettingsScreen(
@@ -45,155 +38,112 @@ fun SettingsScreen(
     hiddenDuplicateCount: Int,
     hideDuplicates: Boolean,
     isLoading: Boolean,
+    equalizerEnabled: Boolean,
+    equalizerAttached: Boolean,
     onRescan: () -> Unit,
     onToggleDuplicates: (Boolean) -> Unit,
+    onOpenEqualizer: () -> Unit,
+    onOpenPlayback: () -> Unit,
+    onOpenLibrary: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 32.dp),
-    ) {
-        ScreenHeader(title = "Settings")
+    Box(modifier = modifier.fillMaxSize().background(Ink)) {
+        BoardBackdrop(Modifier.fillMaxSize(), strength = 1.0f, topBias = 0.18f)
 
-        Row(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 32.dp),
         ) {
-            StatCard("Songs", songCount.toString(), Modifier.weight(1f))
-            StatCard("Albums", albumCount.toString(), Modifier.weight(1f))
-            StatCard("Artists", artistCount.toString(), Modifier.weight(1f))
-        }
-
-        Spacer(Modifier.height(20.dp))
-
-        SettingRow(
-            title = if (isLoading) "Scanning…" else "Rescan my library",
-            subtitle = "Read the phone's media index again after adding music",
-            onClick = onRescan,
-        )
-
-        Spacer(Modifier.height(10.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Surface1)
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp)) {
+                DisplayTitle(text = "Settings", size = 30.sp, maxLines = 1)
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Hide duplicates",
-                    color = TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = if (hideDuplicates) {
-                        "إخفاء المكرر · on, $hiddenDuplicateCount hidden"
-                    } else {
-                        "إخفاء المكرر · off, every copy is shown"
-                    },
+                    text = "$songCount songs · $albumCount albums · $artistCount artists" +
+                        if (favouriteCount > 0) " · $favouriteCount favourites" else "",
                     color = TextSecondary,
                     fontSize = 12.sp,
                 )
             }
-            Switch(
-                checked = hideDuplicates,
-                onCheckedChange = onToggleDuplicates,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = TextPrimary,
-                    checkedTrackColor = Accent,
-                    uncheckedThumbColor = TextSecondary,
-                    uncheckedTrackColor = Surface2,
-                ),
-            )
-        }
 
-        Spacer(Modifier.height(20.dp))
-        Text(
-            text = "FAVOURITES",
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary,
-            modifier = Modifier.padding(start = 20.dp, bottom = 8.dp),
-        )
-        Text(
-            text = "$favouriteCount songs marked as favourites, saved on this phone.",
-            color = TextPrimary,
-            fontSize = 14.sp,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
+            Spacer(Modifier.height(20.dp))
+            MicroLabel(text = "sound", modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
 
-        Spacer(Modifier.height(24.dp))
-        Text(
-            text = "NOT IN THIS VERSION YET",
-            style = MaterialTheme.typography.labelSmall,
-            color = TextSecondary,
-            modifier = Modifier.padding(start = 20.dp, bottom = 8.dp),
-        )
-        listOf(
-            "Lyrics",
-            "Genre browsing",
-            "Equaliser",
-            "A queue screen",
-            "Widgets and Android Auto",
-        ).forEach { item ->
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SettingRow(
+                    title = "Equaliser",
+                    subtitle = when {
+                        !equalizerAttached -> "Five bands, presets and bass boost; start a song to hear it"
+                        equalizerEnabled -> "On, with a preset and bands you can drag"
+                        else -> "Off",
+                    },
+                    value = if (equalizerEnabled) "On" else "Off",
+                    onClick = onOpenEqualizer,
+                )
+                SettingRow(
+                    title = "Playback",
+                    subtitle = "Gapless, autoplay, broken files and volume level",
+                    onClick = onOpenPlayback,
+                )
+            }
+
+            Spacer(Modifier.height(22.dp))
+            MicroLabel(text = "library", modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
+
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SettingRow(
+                    title = if (isLoading) "Scanning…" else "Rescan my library",
+                    subtitle = "Read the phone's media index again after adding music",
+                    onClick = onRescan,
+                )
+                SwitchRow(
+                    title = "Hide duplicates",
+                    subtitle = if (hideDuplicates) {
+                        "$hiddenDuplicateCount copies hidden; one copy of a song is shown"
+                    } else {
+                        "Every copy of a song is shown"
+                    },
+                    checked = hideDuplicates,
+                    onCheckedChange = onToggleDuplicates,
+                )
+                SettingRow(
+                    title = "Genres",
+                    subtitle = "Browse the library by the genre tags in your files",
+                    onClick = onOpenLibrary,
+                )
+            }
+
+            Spacer(Modifier.height(22.dp))
+            MicroLabel(text = "not in this build", modifier = Modifier.padding(start = 22.dp, bottom = 8.dp))
+            Column(Modifier.padding(horizontal = 22.dp)) {
+                listOf(
+                    "Android Auto",
+                    "Cloud backup of your lists",
+                    "An account, with a password and an email on file",
+                ).forEach { item ->
+                    Text(
+                        text = "·  $item",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(vertical = 3.dp),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
             Text(
-                text = "·  $item",
+                text = "Nova ${BuildConfig.VERSION_NAME}",
                 color = TextSecondary,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 3.dp),
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 22.dp),
             )
-        }
-
-        Spacer(Modifier.height(28.dp))
-        Text(
-            text = "Nagham ${BuildConfig.VERSION_NAME}",
-            color = TextSecondary,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(horizontal = 20.dp),
-        )
-    }
-}
-
-@Composable
-private fun StatCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(Surface1)
-            .padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(text = value, color = Accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(2.dp))
-        Text(text = label, color = TextSecondary, fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun SettingRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(Surface1)
-            .clickable(onClick = onClick)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(text = title, color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(2.dp))
-            Text(text = subtitle, color = TextSecondary, fontSize = 12.sp)
         }
     }
 }

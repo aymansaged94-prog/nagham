@@ -15,3 +15,9 @@ data class ArtistGroup(
     val name: String,
     val songs: List<Song>,
 )
+
+/** Songs filed under one genre, ready for the genre list and its detail screen. */
+data class GenreGroup(
+    val name: String,
+    val songs: List<Song>,
+)
