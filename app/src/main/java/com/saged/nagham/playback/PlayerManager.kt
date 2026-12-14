@@ -44,12 +44,19 @@ class PlayerManager(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var controller: MediaController? = null
-    private var queue: List<Song> = emptyList()
     private var ticker: Job? = null
     private var sleepJob: Job? = null
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
+
+    /** The songs the player is working through, in play order. */
+    private val _queue = MutableStateFlow<List<Song>>(emptyList())
+    val queue: StateFlow<List<Song>> = _queue.asStateFlow()
+
+    /** Which item of [queue] is playing, or -1 when nothing is. */
+    private val _queueIndex = MutableStateFlow(-1)
+    val queueIndex: StateFlow<Int> = _queueIndex.asStateFlow()
 
     /** Milliseconds left on the sleep timer, or null when it is off. */
     private val _sleepRemainingMs = MutableStateFlow<Long?>(null)
@@ -82,10 +89,21 @@ class PlayerManager(context: Context) {
     fun playQueue(songs: List<Song>, startIndex: Int) {
         if (songs.isEmpty()) return
         val player = controller ?: return
-        queue = songs
         val items = songs.map { it.toMediaItem() }
-        player.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex), 0L)
+        val start = startIndex.coerceIn(0, items.lastIndex)
+        _queue.value = songs
+        _queueIndex.value = start
+        player.setMediaItems(items, start, 0L)
         player.prepare()
+        player.play()
+        publish()
+    }
+
+    /** Jumps to one item of the queue, from the queue screen. */
+    fun jumpTo(index: Int) {
+        val player = controller ?: return
+        if (index < 0 || index >= player.mediaItemCount) return
+        player.seekTo(index, 0L)
         player.play()
         publish()
     }
@@ -156,7 +174,9 @@ class PlayerManager(context: Context) {
     private fun publish() {
         val player = controller ?: return
         val currentMediaId = player.currentMediaItem?.mediaId
-        val song = queue.firstOrNull { it.id.toString() == currentMediaId }
+        val song = _queue.value.firstOrNull { it.id.toString() == currentMediaId }
+        val index = player.currentMediaItemIndex
+        if (index != _queueIndex.value) _queueIndex.value = index
         val playerDuration = player.duration
         _state.value = PlayerState(
             song = song,
