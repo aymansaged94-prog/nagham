@@ -2,6 +2,7 @@ package com.saged.nagham.widget
 
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
@@ -10,14 +11,13 @@ import android.provider.MediaStore
 import android.util.Size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -69,7 +69,7 @@ class NowPlayingWidget : GlanceAppWidget() {
         }
     }
 
-    private fun loadArtwork(context: Context, snapshot: NowPlayingSnapshot): ImageBitmap? {
+    private fun loadArtwork(context: Context, snapshot: NowPlayingSnapshot): Bitmap? {
         val songUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, snapshot.songId)
 
         val thumbnail = runCatching {
@@ -79,7 +79,7 @@ class NowPlayingWidget : GlanceAppWidget() {
                 null
             }
         }.getOrNull()
-        if (thumbnail != null) return thumbnail.asImageBitmap()
+        if (thumbnail != null) return thumbnail
 
         val embedded = runCatching {
             val retriever = MediaMetadataRetriever()
@@ -91,9 +91,9 @@ class NowPlayingWidget : GlanceAppWidget() {
                 retriever.release()
             }
         }.getOrNull()
-        if (embedded != null) return embedded.asImageBitmap()
+        if (embedded != null) return embedded
 
-        val albumArt = runCatching {
+        return runCatching {
             if (snapshot.albumId > 0L) {
                 val uri = ContentUris.withAppendedId(
                     android.net.Uri.parse("content://media/external/audio/albumart"),
@@ -104,7 +104,6 @@ class NowPlayingWidget : GlanceAppWidget() {
                 null
             }
         }.getOrNull()
-        return albumArt?.asImageBitmap()
     }
 
     private fun decode(bytes: ByteArray): Bitmap? {
@@ -114,9 +113,12 @@ class NowPlayingWidget : GlanceAppWidget() {
         while (bounds.outWidth / (sample * 2) >= ARTWORK_PX && bounds.outHeight / (sample * 2) >= ARTWORK_PX) {
             sample *= 2
         }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
-            inSampleSize = sample
-        })
+        return BitmapFactory.decodeByteArray(
+            bytes,
+            0,
+            bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = sample },
+        )
     }
 
     companion object {
@@ -135,7 +137,10 @@ class NowPlayingWidget : GlanceAppWidget() {
 }
 
 @Composable
-private fun WidgetContent(snapshot: NowPlayingSnapshot, artwork: ImageBitmap?) {
+private fun WidgetContent(snapshot: NowPlayingSnapshot, artwork: Bitmap?) {
+    val context = LocalContext.current
+    val openApp = actionStartActivity(Intent(context, MainActivity::class.java))
+
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
@@ -152,7 +157,7 @@ private fun WidgetContent(snapshot: NowPlayingSnapshot, artwork: ImageBitmap?) {
                     .size(62.dp)
                     .cornerRadius(14.dp)
                     .background(ColorProvider(Color(0xFF2A1B4D)))
-                    .clickable(actionStartActivity<MainActivity>()),
+                    .clickable(openApp),
                 contentAlignment = Alignment.Center,
             ) {
                 if (artwork != null) {
@@ -174,7 +179,7 @@ private fun WidgetContent(snapshot: NowPlayingSnapshot, artwork: ImageBitmap?) {
             Spacer(GlanceModifier.width(10.dp))
 
             Column(
-                modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>()),
+                modifier = GlanceModifier.defaultWeight().clickable(openApp),
             ) {
                 Text(
                     text = if (snapshot.hasSong) snapshot.title else "Nova",
